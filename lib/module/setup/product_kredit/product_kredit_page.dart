@@ -104,6 +104,7 @@ class _ProductKreditPageState extends State<ProductKreditPage> {
       'sbb_titipan_tunai': '',
       'sbb_titipan_setoran_credit': '',
       'sbb_penalty': '',
+      'sbb_denda': '',
       'sbb_materai': '',
       'sbb_titipan_droping': '',
       'sbb_titipan_asuransi_agunan': '',
@@ -298,6 +299,7 @@ class _ProductKreditPageState extends State<ProductKreditPage> {
     c('sbb_titipan_tunai').text = model.sbbTitipanTunai;
     c('sbb_titipan_setoran_credit').text = _rawText(model.raw, ['sbb_titipan_setoran_credit'], '');
     c('sbb_penalty').text = model.sbbPenalty;
+    c('sbb_denda').text = model.sbbDenda;
     c('sbb_materai').text = model.sbbMaterai;
     c('sbb_titipan_droping').text = model.sbbTitipanDroping;
     c('sbb_titipan_asuransi_agunan').text = model.sbbTitipanAsuransiAgunan;
@@ -424,6 +426,7 @@ class _ProductKreditPageState extends State<ProductKreditPage> {
       'sbb_titipan_tunai': _coaCode('sbb_titipan_tunai'),
       'sbb_titipan_setoran_credit': _coaCode('sbb_titipan_setoran_credit'),
       'sbb_penalty': _coaCode('sbb_penalty'),
+      'sbb_denda': _coaCode('sbb_denda'),
       'sbb_materai': _coaCode('sbb_materai'),
       'sbb_titipan_droping': _coaCode('sbb_titipan_droping'),
       'sbb_titipan_asuransi_agunan': _coaCode('sbb_titipan_asuransi_agunan'),
@@ -855,6 +858,11 @@ class _ProductKreditPageState extends State<ProductKreditPage> {
       spacing: 16,
       runSpacing: 16,
       children: [
+        // Pokok & bunga dipakai jurnal droping dan pelunasan kredit.
+        _sbbBox('SBB Pokok & Bunga', [
+          _coa('SBB Loan (Pokok)', 'sbb_loan'),
+          _coa('SBB Bunga', 'sbb_bunga'),
+        ]),
         _sbbBox('SBB', [
           _coa('SBB PAD', 'sbb_pad'),
           _coa('SBB PPAP Coll - 1', 'sbb_ppap_coll_1'),
@@ -879,6 +887,7 @@ class _ProductKreditPageState extends State<ProductKreditPage> {
           _coa('SBB By Adm', 'sbb_biaya_administrasi'),
           _coa('SBB Provisi', 'sbb_provisi'),
           _coa('SBB Penalty', 'sbb_penalty'),
+          _coa('SBB Denda', 'sbb_denda'),
           _coa('SBB Materai', 'sbb_materai'),
           _coa('SBB Bonus', 'sbb_bonus'),
         ]),
@@ -1528,6 +1537,7 @@ const List<String> _sbbKeys = [
   'sbb_titipan_tunai',
   'sbb_titipan_setoran_credit',
   'sbb_penalty',
+  'sbb_denda',
   'sbb_materai',
   'sbb_titipan_droping',
   'sbb_titipan_asuransi_agunan',

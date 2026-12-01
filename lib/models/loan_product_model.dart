@@ -29,6 +29,7 @@ class LoanProductModel {
   final String sbbAsuransiJiwa;
   final String sbbTitipanTunai;
   final String sbbPenalty;
+  final String sbbDenda;
   final String sbbMaterai;
   final String sbbTitipanDroping;
   final String sbbTitipanAsuransiAgunan;
@@ -67,6 +68,7 @@ class LoanProductModel {
     required this.sbbAsuransiJiwa,
     required this.sbbTitipanTunai,
     required this.sbbPenalty,
+    required this.sbbDenda,
     required this.sbbMaterai,
     required this.sbbTitipanDroping,
     required this.sbbTitipanAsuransiAgunan,
@@ -107,6 +109,7 @@ class LoanProductModel {
       sbbAsuransiJiwa: _s(json['sbb_asuransi_jiwa']),
       sbbTitipanTunai: _s(json['sbb_titipan_tunai']),
       sbbPenalty: _s(json['sbb_penalty']),
+      sbbDenda: _s(json['sbb_denda']),
       sbbMaterai: _s(json['sbb_materai']),
       sbbTitipanDroping: _s(json['sbb_titipan_droping']),
       sbbTitipanAsuransiAgunan: _s(json['sbb_titipan_asuransi_agunan']),
