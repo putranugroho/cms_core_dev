@@ -474,7 +474,7 @@ class _UserFormDialogState extends State<_UserFormDialog> {
     _namaAo = u.namaAo;
     _aksesBedaKantor = u.aksesBedaKantor;
     _hakOtorisasi = u.hakOtorisasi;
-    _limitTransaksi = List.of(u.limitTransaksi);
+    _limitTransaksi = List.of(u.limitTransaksi)..sort((a, b) => a.tcode.compareTo(b.tcode));
     _initBprAndKantor();
     _loadAo();
   }
@@ -728,7 +728,7 @@ class _UserFormDialogState extends State<_UserFormDialog> {
           'nama_ao': _namaAo,
           'akses_beda_kantor': _aksesBedaKantor,
           'hak_otorisasi': _hakOtorisasi,
-          'limit_transaksi': _limitTransaksi.map((e) => e.toJson()).toList(),
+          'limit_transaksi': _limitWajib ? _limitTransaksi.map((e) => e.toJson()).toList() : [],
         },
         hrisEmployeeId: _hrisEmployeeId.text,
         hrisEmployeeNo: _hrisEmployeeNo.text,
@@ -1055,7 +1055,7 @@ class _UserFormDialogState extends State<_UserFormDialog> {
                       ],
                       _lockable(_accountSection()),
                       _lockable(_accessSection()),
-                      _lockable(_limitSection()),
+                      if (_limitWajib) _lockable(_limitSection()),
                     ],
                   ),
                 ),
@@ -1332,7 +1332,7 @@ class _UserFormDialogState extends State<_UserFormDialog> {
 
   Future<void> _aturLimit() async {
     final hasil = await showLimitTransaksiUserDialog(context, userid: _userid.text.trim().toUpperCase(), current: _limitTransaksi);
-    if (hasil != null && mounted) setState(() => _limitTransaksi = hasil);
+    if (hasil != null && mounted) setState(() => _limitTransaksi = hasil..sort((a, b) => a.tcode.compareTo(b.tcode)));
   }
 
   Widget _limitSection() {
@@ -1341,7 +1341,7 @@ class _UserFormDialogState extends State<_UserFormDialog> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _sectionTitle('Limit transaksi', _limitWajib ? 'Wajib untuk Back Office/Teller.' : 'Per TCODE. Opsional untuk modul ini.'),
+        _sectionTitle('Limit transaksi', 'Wajib minimal satu transaksi untuk Back Office/Teller.'),
         Container(
           padding: const EdgeInsets.fromLTRB(14, 12, 12, 12),
           decoration: BoxDecoration(

@@ -97,7 +97,7 @@ class _LimitTransaksiUserDialogState extends State<_LimitTransaksiUserDialog> {
       for (final t in tcodeLimitTransaksi) _Baris(t['tcode']!, t['keterangan']!, byTcode.remove(t['tcode'])),
       // Limit tersimpan untuk TCODE di luar daftar tetap ditampilkan agar tidak hilang diam-diam.
       for (final l in byTcode.values) _Baris(l.tcode, l.keterangan, l),
-    ];
+    ]..sort((a, b) => a.tcode.compareTo(b.tcode));
   }
 
   @override

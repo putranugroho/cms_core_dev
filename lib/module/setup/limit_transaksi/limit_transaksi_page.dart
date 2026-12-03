@@ -7,9 +7,9 @@ import 'package:provider/provider.dart';
 /// TCODE transaction-service (docs/api/trx-code.md). Sementara di-hardcode;
 /// nanti diambil dari Dashboard Core.
 const List<Map<String, String>> tcodeLimitTransaksi = [
-  {'tcode': '4600', 'keterangan': 'Setor Tunai'},
   {'tcode': '1100', 'keterangan': 'Tarik Tunai'},
   {'tcode': '2300', 'keterangan': 'Pindah Buku'},
+  {'tcode': '4600', 'keterangan': 'Setor Tunai'},
   {'tcode': '6100', 'keterangan': 'Pembukaan Deposito'},
   {'tcode': '6200', 'keterangan': 'Pembayaran Tagihan Kredit'},
   {'tcode': '6300', 'keterangan': 'Transaksi Umum'},
