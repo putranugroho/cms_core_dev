@@ -754,6 +754,15 @@ class _UserFormDialogState extends State<_UserFormDialog> {
     }
   }
 
+  // Penanda di dalam field, hanya setelah karyawan HRIS dipilih dan nilainya kosong.
+  Widget? _hrisEmptyHint(TextEditingController controller) {
+    if (_selectedEmployee == null || controller.text.trim().isNotEmpty) return null;
+    return Padding(
+      padding: const EdgeInsets.only(right: 12),
+      child: Text('Kosong di HRIS', style: TextStyle(fontSize: 12, color: Colors.grey.shade600)),
+    );
+  }
+
   InputDecoration _formDecoration(
     String label, {
     String? helperText,
@@ -1121,12 +1130,12 @@ class _UserFormDialogState extends State<_UserFormDialog> {
           TextFormField(
             controller: _noKaryawan,
             readOnly: true,
-            decoration: _formDecoration('No. Karyawan', readOnly: true, helperText: _noKaryawan.text.isEmpty ? 'Kosong di HRIS' : null),
+            decoration: _formDecoration('No. Karyawan', readOnly: true, suffixIcon: _hrisEmptyHint(_noKaryawan)),
           ),
           TextFormField(
             controller: _departemen,
             readOnly: true,
-            decoration: _formDecoration('Departemen', readOnly: true, helperText: _departemen.text.isEmpty ? 'Kosong di HRIS' : null),
+            decoration: _formDecoration('Departemen', readOnly: true, suffixIcon: _hrisEmptyHint(_departemen)),
           ),
         ]),
         const SizedBox(height: 12),
