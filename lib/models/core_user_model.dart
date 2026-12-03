@@ -18,6 +18,20 @@ class CoreUserModel {
   final String updatedAt;
   final String updatedBy;
 
+  // Profil akses: modul aplikasi, teller, AO, otorisasi, limit transaksi.
+  final List<String> modulAkses;
+  final String sbbKasTeller;
+  final String namaSbbKasTeller;
+  final String noHpTeller;
+  final String kodeAo;
+  final String namaAo;
+  final bool aksesBedaKantor;
+  final bool hakOtorisasi;
+  final double limitDebet;
+  final double limitKredit;
+  final double limitSetorTunai;
+  final double limitTarikTunai;
+
   const CoreUserModel({
     this.id,
     required this.userid,
@@ -37,6 +51,18 @@ class CoreUserModel {
     required this.createdBy,
     required this.updatedAt,
     required this.updatedBy,
+    this.modulAkses = const [],
+    this.sbbKasTeller = '',
+    this.namaSbbKasTeller = '',
+    this.noHpTeller = '',
+    this.kodeAo = '',
+    this.namaAo = '',
+    this.aksesBedaKantor = false,
+    this.hakOtorisasi = false,
+    this.limitDebet = 0,
+    this.limitKredit = 0,
+    this.limitSetorTunai = 0,
+    this.limitTarikTunai = 0,
   });
 
   factory CoreUserModel.empty() {
@@ -82,8 +108,22 @@ class CoreUserModel {
       createdBy: (json['created_by'] ?? '').toString(),
       updatedAt: _dateToString(json['updated_at']),
       updatedBy: (json['updated_by'] ?? '').toString(),
+      modulAkses: _toStringList(json['modul_akses']),
+      sbbKasTeller: (json['sbb_kas_teller'] ?? '').toString(),
+      namaSbbKasTeller: (json['nama_sbb_kas_teller'] ?? '').toString(),
+      noHpTeller: (json['no_hp_teller'] ?? '').toString(),
+      kodeAo: (json['kode_ao'] ?? '').toString(),
+      namaAo: (json['nama_ao'] ?? '').toString(),
+      aksesBedaKantor: _toBool(json['akses_beda_kantor']),
+      hakOtorisasi: _toBool(json['hak_otorisasi']),
+      limitDebet: _toDouble(json['limit_debet']),
+      limitKredit: _toDouble(json['limit_kredit']),
+      limitSetorTunai: _toDouble(json['limit_setor_tunai']),
+      limitTarikTunai: _toDouble(json['limit_tarik_tunai']),
     );
   }
+
+  bool hasModul(String modul) => modulAkses.any((e) => e.toUpperCase() == modul.toUpperCase());
 
   Map<String, dynamic> toJson() => {
         'id': id,
@@ -104,6 +144,18 @@ class CoreUserModel {
         'created_by': createdBy,
         'updated_at': updatedAt,
         'updated_by': updatedBy,
+        'modul_akses': modulAkses,
+        'sbb_kas_teller': sbbKasTeller,
+        'nama_sbb_kas_teller': namaSbbKasTeller,
+        'no_hp_teller': noHpTeller,
+        'kode_ao': kodeAo,
+        'nama_ao': namaAo,
+        'akses_beda_kantor': aksesBedaKantor,
+        'hak_otorisasi': hakOtorisasi,
+        'limit_debet': limitDebet,
+        'limit_kredit': limitKredit,
+        'limit_setor_tunai': limitSetorTunai,
+        'limit_tarik_tunai': limitTarikTunai,
       };
 
   CoreUserModel copyWith({
@@ -145,6 +197,18 @@ class CoreUserModel {
       createdBy: createdBy ?? this.createdBy,
       updatedAt: updatedAt ?? this.updatedAt,
       updatedBy: updatedBy ?? this.updatedBy,
+      modulAkses: modulAkses,
+      sbbKasTeller: sbbKasTeller,
+      namaSbbKasTeller: namaSbbKasTeller,
+      noHpTeller: noHpTeller,
+      kodeAo: kodeAo,
+      namaAo: namaAo,
+      aksesBedaKantor: aksesBedaKantor,
+      hakOtorisasi: hakOtorisasi,
+      limitDebet: limitDebet,
+      limitKredit: limitKredit,
+      limitSetorTunai: limitSetorTunai,
+      limitTarikTunai: limitTarikTunai,
     );
   }
 
@@ -161,6 +225,18 @@ class CoreUserModel {
     if (value is int) return value;
     if (value is num) return value.toInt();
     return int.tryParse((value ?? '').toString()) ?? fallback;
+  }
+
+  static double _toDouble(dynamic value) {
+    if (value is num) return value.toDouble();
+    return double.tryParse((value ?? '').toString().trim()) ?? 0;
+  }
+
+  static List<String> _toStringList(dynamic value) {
+    if (value is List) return value.map((e) => e.toString().trim().toUpperCase()).where((e) => e.isNotEmpty).toList();
+    final text = (value ?? '').toString().trim();
+    if (text.isEmpty) return const [];
+    return text.split(',').map((e) => e.trim().toUpperCase()).where((e) => e.isNotEmpty).toList();
   }
 
   static int? _toIntNullable(dynamic value) {

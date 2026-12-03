@@ -357,7 +357,8 @@ class CoreUsersRepository {
     bool includeActive = true,
     bool changePassword = true,
     required bool isSuperAdmin,
-    required List<CoreAccessModel> fasilitas,
+    List<CoreAccessModel>? fasilitas,
+    Map<String, dynamic>? profile,
     String hrisEmployeeId = '',
     String hrisEmployeeNo = '',
     String hrisEmployeeName = '',
@@ -369,8 +370,15 @@ class CoreUsersRepository {
       'bpr_id': bprId.trim(),
       'tgl_expired': _normalizeDate(tglExpired),
       'is_super_admin': isSuperAdmin,
-      'fasilitas': fasilitas.map((e) => e.toJson()).toList(),
     };
+    // fasilitas tidak dikirim = akses menu tidak diubah (dikelola di User Access).
+    if (fasilitas != null) {
+      body['fasilitas'] = fasilitas.map((e) => e.toJson()).toList();
+    }
+    // Profil: modul_akses, sbb_kas_teller, kode_ao, hak_otorisasi, limit_*.
+    if (profile != null) {
+      body.addAll(profile);
+    }
 
     // Jangan kirim is_active saat hanya update User Access.
     // Status aktif/nonaktif existing user dikelola lewat endpoint /users/aktif dan /users/nonaktif

@@ -1,9 +1,12 @@
 import 'package:cms_core/models/index.dart';
 import 'package:cms_core/module/menu/menu_notifier.dart';
 import 'package:cms_core/pref/pref.dart';
+import 'package:cms_core/repository/ao_repository.dart';
 import 'package:cms_core/repository/core_users_repository.dart';
 import 'package:cms_core/repository/hris_repository.dart';
+import 'package:cms_core/repository/saving_product_repository.dart';
 import 'package:cms_core/utils/colors.dart';
+import 'package:cms_core/utils/currency_formatted.dart';
 import 'package:cms_core/utils/informationdialog.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
@@ -329,6 +332,7 @@ class _UsersPageState extends State<UsersPage> {
                                             DataColumn(label: _HeaderText('Kantor')),
                                             DataColumn(label: _HeaderText('BPR')),
                                             DataColumn(label: _HeaderText('Expired')),
+                                            DataColumn(label: _HeaderText('Modul')),
                                             DataColumn(label: _HeaderText('Status')),
                                             DataColumn(label: _HeaderText('Super Admin')),
                                             DataColumn(label: _HeaderText('Salah Pass')),
@@ -345,6 +349,7 @@ class _UsersPageState extends State<UsersPage> {
                                                 DataCell(Text(user.kodeKantor)),
                                                 DataCell(Text(user.bprId)),
                                                 DataCell(Text(_formatDate(user.tglExpired))),
+                                                DataCell(Text(user.isSuperAdmin ? 'Semua' : (user.modulAkses.isEmpty ? '-' : user.modulAkses.join(', ')))),
                                                 DataCell(_StatusChip(label: _statusText(user), color: _statusColor(user))),
                                                 DataCell(Icon(user.isSuperAdmin ? Icons.verified_user : Icons.person,
                                                     color: user.isSuperAdmin ? Colors.green : Colors.grey)),
@@ -411,7 +416,29 @@ class _UserFormDialogState extends State<_UserFormDialog> {
   bool _loadingKantor = true;
   bool _renewingKodeKantor = false;
 
-  List<CoreAccessModel> _existingAccess = [];
+  // Modul aplikasi yang boleh diakses user. Kode sama dengan kolom modul di master menu.
+  static const List<MapEntry<String, String>> _modulOptions = [
+    MapEntry('CMS', 'CMS Core'),
+    MapEntry('CSO', 'CSO'),
+    MapEntry('BO', 'Back Office'),
+    MapEntry('TELLER', 'Teller'),
+  ];
+  final Set<String> _moduls = {};
+  final TextEditingController _sbbKasTeller = TextEditingController();
+  String _sbbKasTellerKode = '';
+  String _sbbKasTellerNama = '';
+  final TextEditingController _noHpTeller = TextEditingController();
+  List<AoModel> _aoOptions = [];
+  bool _loadingAo = true;
+  String _kodeAo = '';
+  String _namaAo = '';
+  bool _aksesBedaKantor = false;
+  bool _hakOtorisasi = false;
+  final TextEditingController _limitDebet = TextEditingController();
+  final TextEditingController _limitKredit = TextEditingController();
+  final TextEditingController _limitSetorTunai = TextEditingController();
+  final TextEditingController _limitTarikTunai = TextEditingController();
+
   List<KantorModel> _kantorOptions = [];
   List<HrisEmployeeModel> _employeeResults = [];
   HrisEmployeeModel? _selectedEmployee;
@@ -435,8 +462,43 @@ class _UserFormDialogState extends State<_UserFormDialog> {
     _hrisEmployeeNo = TextEditingController(text: widget.user.hrisEmployeeNo);
     _isActive = widget.user.isActive;
     _isSuperAdmin = widget.user.isSuperAdmin;
+    final u = widget.user;
+    _moduls.addAll(u.modulAkses);
+    _sbbKasTellerKode = u.sbbKasTeller;
+    _sbbKasTellerNama = u.namaSbbKasTeller;
+    _sbbKasTeller.text = _sbbText(_sbbKasTellerKode, _sbbKasTellerNama);
+    _noHpTeller.text = u.noHpTeller;
+    _kodeAo = u.kodeAo;
+    _namaAo = u.namaAo;
+    _aksesBedaKantor = u.aksesBedaKantor;
+    _hakOtorisasi = u.hakOtorisasi;
+    _limitDebet.text = _moneyText(u.limitDebet);
+    _limitKredit.text = _moneyText(u.limitKredit);
+    _limitSetorTunai.text = _moneyText(u.limitSetorTunai);
+    _limitTarikTunai.text = _moneyText(u.limitTarikTunai);
     _initBprAndKantor();
-    if (widget.isEdit) _loadAccess();
+    _loadAo();
+  }
+
+  String _sbbText(String kode, String nama) {
+    if (kode.trim().isEmpty) return '';
+    return nama.trim().isEmpty ? kode.trim() : '${kode.trim()} - ${nama.trim()}';
+  }
+
+  String _moneyText(double value) => value <= 0 ? '' : NumberFormat.decimalPattern('id_ID').format(value.round());
+
+  double _moneyValue(TextEditingController c) => double.tryParse(c.text.replaceAll(RegExp(r'[^0-9]'), '')) ?? 0;
+
+  Future<void> _loadAo() async {
+    try {
+      final rows = await AoRepository.list(limit: 500);
+      if (!mounted) return;
+      setState(() => _aoOptions = rows.where((e) => e.statusData.toUpperCase() != 'D').toList());
+    } catch (_) {
+      // Daftar AO gagal dimuat: kode AO yang tersimpan tetap ditampilkan.
+    } finally {
+      if (mounted) setState(() => _loadingAo = false);
+    }
   }
 
   Future<void> _initBprAndKantor() async {
@@ -472,14 +534,6 @@ class _UserFormDialogState extends State<_UserFormDialog> {
     }
   }
 
-  Future<void> _loadAccess() async {
-    try {
-      _existingAccess = await CoreUsersRepository.userAccess(widget.user.userid);
-    } catch (_) {
-      _existingAccess = [];
-    }
-  }
-
   @override
   void dispose() {
     _userid.dispose();
@@ -491,6 +545,12 @@ class _UserFormDialogState extends State<_UserFormDialog> {
     _hrisEmployeeId.dispose();
     _hrisEmployeeNo.dispose();
     _employeeSearch.dispose();
+    _sbbKasTeller.dispose();
+    _noHpTeller.dispose();
+    _limitDebet.dispose();
+    _limitKredit.dispose();
+    _limitSetorTunai.dispose();
+    _limitTarikTunai.dispose();
     super.dispose();
   }
 
@@ -636,6 +696,14 @@ class _UserFormDialogState extends State<_UserFormDialog> {
       }
     }
     if (!(_form.currentState?.validate() ?? false)) return;
+    if (!_isSuperAdmin && _moduls.isEmpty) {
+      informationDialog(context, 'Warning', 'Pilih minimal satu modul yang bisa diakses.');
+      return;
+    }
+    if (_moduls.contains('TELLER') && _sbbKasTellerKode.trim().isEmpty) {
+      informationDialog(context, 'Warning', 'No SBB kas teller wajib diisi untuk modul Teller.');
+      return;
+    }
     final employeeNameForSave = _nama.text.trim();
     setState(() => _saving = true);
     try {
@@ -649,7 +717,21 @@ class _UserFormDialogState extends State<_UserFormDialog> {
         isActive: _isActive,
         changePassword: !widget.isEdit || _changePassword,
         isSuperAdmin: _isSuperAdmin,
-        fasilitas: widget.isEdit ? _existingAccess : <CoreAccessModel>[],
+        // Akses menu diatur di User Access. Modul yang dicabut ikut membuang aksesnya di server.
+        profile: {
+          'modul_akses': _modulOptions.map((e) => e.key).where(_moduls.contains).toList(),
+          'sbb_kas_teller': _moduls.contains('TELLER') ? _sbbKasTellerKode : '',
+          'nama_sbb_kas_teller': _moduls.contains('TELLER') ? _sbbKasTellerNama : '',
+          'no_hp_teller': _moduls.contains('TELLER') ? _noHpTeller.text.trim() : '',
+          'kode_ao': _kodeAo,
+          'nama_ao': _namaAo,
+          'akses_beda_kantor': _aksesBedaKantor,
+          'hak_otorisasi': _hakOtorisasi,
+          'limit_debet': _moneyValue(_limitDebet),
+          'limit_kredit': _moneyValue(_limitKredit),
+          'limit_setor_tunai': _moneyValue(_limitSetorTunai),
+          'limit_tarik_tunai': _moneyValue(_limitTarikTunai),
+        },
         hrisEmployeeId: _hrisEmployeeId.text,
         hrisEmployeeNo: _hrisEmployeeNo.text,
         hrisEmployeeName: employeeNameForSave,
@@ -996,6 +1078,27 @@ class _UserFormDialogState extends State<_UserFormDialog> {
                           subtitle: const Text('Super admin otomatis dapat semua fasilitas dan dapat menyalakan/mematikan CMS Core.'),
                           contentPadding: EdgeInsets.zero,
                         ),
+                        const SizedBox(height: 8),
+                        _modulSection(),
+                        const SizedBox(height: 14),
+                        _aoDropdown(),
+                        const SizedBox(height: 8),
+                        SwitchListTile(
+                          value: _aksesBedaKantor,
+                          onChanged: (v) => setState(() => _aksesBedaKantor = v),
+                          title: const Text('Akses beda kantor'),
+                          subtitle: const Text('Boleh bertransaksi untuk rekening/data kantor lain.'),
+                          contentPadding: EdgeInsets.zero,
+                        ),
+                        SwitchListTile(
+                          value: _hakOtorisasi,
+                          onChanged: (v) => setState(() => _hakOtorisasi = v),
+                          title: const Text('Hak otorisasi'),
+                          subtitle: const Text('Boleh mengotorisasi transaksi user lain.'),
+                          contentPadding: EdgeInsets.zero,
+                        ),
+                        const SizedBox(height: 8),
+                        _limitSection(),
                       ],
                     ),
                   ),
@@ -1023,6 +1126,178 @@ class _UserFormDialogState extends State<_UserFormDialog> {
       ),
     ),
   );
+  }
+
+  Widget _sectionBox(String title, String note, List<Widget> children) {
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: const Color(0xFFF8FAFC),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: Colors.grey.shade300),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(title, style: const TextStyle(fontWeight: FontWeight.bold)),
+          const SizedBox(height: 4),
+          Text(note, style: TextStyle(fontSize: 12, color: Colors.grey.shade700)),
+          const SizedBox(height: 10),
+          ...children,
+        ],
+      ),
+    );
+  }
+
+  Widget _modulSection() {
+    final teller = _moduls.contains('TELLER');
+    return _sectionBox(
+      'Modul yang bisa diakses',
+      _isSuperAdmin
+          ? 'Super admin bisa masuk ke semua modul.'
+          : 'User hanya bisa login ke aplikasi yang dicentang. Menu per modul diatur di User Access.',
+      [
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: _modulOptions.map((m) {
+            return FilterChip(
+              label: Text(m.value),
+              selected: _moduls.contains(m.key),
+              selectedColor: colorPrimary.withOpacity(0.15),
+              checkmarkColor: colorPrimary,
+              onSelected: (v) => setState(() => v ? _moduls.add(m.key) : _moduls.remove(m.key)),
+            );
+          }).toList(),
+        ),
+        if (teller) ...[
+          const SizedBox(height: 14),
+          TextFormField(
+            controller: _sbbKasTeller,
+            readOnly: true,
+            onTap: _pickSbbKasTeller,
+            decoration: _formDecoration('No SBB Kas Teller', readOnly: true, suffixIcon: IconButton(icon: const Icon(Icons.search), onPressed: _pickSbbKasTeller)),
+            validator: (_) => teller && _sbbKasTellerKode.trim().isEmpty ? 'No SBB kas teller wajib diisi untuk modul Teller' : null,
+          ),
+          const SizedBox(height: 14),
+          TextFormField(
+            controller: _noHpTeller,
+            keyboardType: TextInputType.phone,
+            decoration: _formDecoration('No HP Teller', helperText: 'Opsional.'),
+          ),
+        ],
+      ],
+    );
+  }
+
+  Future<void> _pickSbbKasTeller() async {
+    final search = TextEditingController();
+    Future<List<CoreCoaModel>> future = SavingProductRepository.searchCoa();
+    await showDialog(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          title: const Text('Cari SBB Kas Teller'),
+          content: SizedBox(
+            width: 600,
+            height: 480,
+            child: Column(
+              children: [
+                TextField(
+                  controller: search,
+                  autofocus: true,
+                  decoration: _formDecoration('Kode / Nama SBB', suffixIcon: const Icon(Icons.search)),
+                  onSubmitted: (_) => setDialogState(() => future = SavingProductRepository.searchCoa(keyword: search.text.trim())),
+                ),
+                const SizedBox(height: 12),
+                Expanded(
+                  child: FutureBuilder<List<CoreCoaModel>>(
+                    future: future,
+                    builder: (context, snapshot) {
+                      if (snapshot.connectionState == ConnectionState.waiting) return const Center(child: CircularProgressIndicator());
+                      if (snapshot.hasError) return Center(child: Text(snapshot.error.toString()));
+                      final rows = snapshot.data ?? [];
+                      if (rows.isEmpty) return const Center(child: Text('SBB tidak ditemukan.'));
+                      return ListView.separated(
+                        itemCount: rows.length,
+                        separatorBuilder: (_, __) => const Divider(height: 1),
+                        itemBuilder: (_, i) {
+                          final coa = rows[i];
+                          return ListTile(
+                            dense: true,
+                            title: Text('${coa.kodeCoa} - ${coa.namaCoa}'),
+                            subtitle: Text('${coa.tipeCoaText} • ${coa.levelCoaText}'),
+                            onTap: () {
+                              setState(() {
+                                _sbbKasTellerKode = coa.kodeCoa;
+                                _sbbKasTellerNama = coa.namaCoa;
+                                _sbbKasTeller.text = _sbbText(coa.kodeCoa, coa.namaCoa);
+                              });
+                              Navigator.pop(dialogContext);
+                            },
+                          );
+                        },
+                      );
+                    },
+                  ),
+                ),
+              ],
+            ),
+          ),
+          actions: [TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('Tutup'))],
+        ),
+      ),
+    );
+    search.dispose();
+  }
+
+  Widget _aoDropdown() {
+    final items = <DropdownMenuItem<String>>[
+      const DropdownMenuItem(value: '', child: Text('- Tidak ada -')),
+      ..._aoOptions.map((ao) => DropdownMenuItem(value: ao.kodeAo, child: Text('${ao.kodeAo} - ${ao.namaAo}', overflow: TextOverflow.ellipsis))),
+    ];
+    // Kode tersimpan yang tidak ada lagi di daftar AO tetap ditampilkan.
+    if (_kodeAo.isNotEmpty && !_aoOptions.any((ao) => ao.kodeAo == _kodeAo)) {
+      items.add(DropdownMenuItem(value: _kodeAo, child: Text(_sbbText(_kodeAo, _namaAo))));
+    }
+    return DropdownButtonFormField<String>(
+      value: _kodeAo,
+      isExpanded: true,
+      items: items,
+      onChanged: _loadingAo
+          ? null
+          : (v) => setState(() {
+                _kodeAo = v ?? '';
+                final match = _aoOptions.where((ao) => ao.kodeAo == _kodeAo);
+                _namaAo = match.isEmpty ? '' : match.first.namaAo;
+              }),
+      decoration: _formDecoration('Kode AO', helperText: _loadingAo ? 'Memuat daftar AO...' : 'Diambil dari menu Account Officer.'),
+    );
+  }
+
+  Widget _limitField(String label, TextEditingController controller) {
+    return TextFormField(
+      controller: controller,
+      keyboardType: TextInputType.number,
+      inputFormatters: [CurrencyInputFormatter()],
+      decoration: _formDecoration(label, helperText: 'Kosong = belum diatur.').copyWith(prefixText: 'Rp '),
+    );
+  }
+
+  Widget _limitSection() {
+    return _sectionBox('Limit transaksi', 'Batas nominal per transaksi.', [
+      Row(children: [
+        Expanded(child: _limitField('Limit Debet', _limitDebet)),
+        const SizedBox(width: 12),
+        Expanded(child: _limitField('Limit Kredit', _limitKredit)),
+      ]),
+      const SizedBox(height: 12),
+      Row(children: [
+        Expanded(child: _limitField('Limit Setor Tunai', _limitSetorTunai)),
+        const SizedBox(width: 12),
+        Expanded(child: _limitField('Limit Tarik Tunai', _limitTarikTunai)),
+      ]),
+    ]);
   }
 
   String _dateOnly(String raw) {

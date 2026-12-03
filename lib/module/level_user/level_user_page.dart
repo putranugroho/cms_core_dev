@@ -121,7 +121,11 @@ class _LevelUserPageState extends State<LevelUserPage> {
         }
       }
 
-      final draft = _masterMenus.map((menu) {
+      // Hanya menu dari modul yang diberikan ke user (diatur di Login User).
+      final allowed = detail.modulAkses.toSet();
+      bool granted(CoreAccessModel m) => detail.isSuperAdmin || allowed.contains(_appModul(m.modul));
+
+      final draft = _masterMenus.where(granted).map((menu) {
         CoreAccessModel? old;
         for (final access in existing) {
           if (menu.representsSameMenu(access)) {
@@ -148,7 +152,8 @@ class _LevelUserPageState extends State<LevelUserPage> {
         _draftAccess = draft;
         _detailLoaded = true;
         // Keep saved permissions not present in this catalogue until explicitly managed.
-        _unlistedAccess = existing.where((access) => !_masterMenus.any((menu) => menu.representsSameMenu(access))).toList();
+        _unlistedAccess =
+            existing.where((access) => granted(access) && !_masterMenus.any((menu) => menu.representsSameMenu(access))).toList();
       });
     } catch (e) {
       if (mounted && requestId == _detailRequestId) informationDialog(context, 'Warning', e.toString());
@@ -196,16 +201,39 @@ class _LevelUserPageState extends State<LevelUserPage> {
     _updateAccess(index, next);
   }
 
-  String _groupKey(CoreAccessModel item) {
-    final modul = item.modul.trim().toUpperCase();
-    return modul.isEmpty ? 'LAINNYA' : modul;
+  // Modul aplikasi dari kolom modul master menu. Baris lama (SETUP, MASTER,
+  // ADMIN) adalah menu CMS. Sama dengan aturan di middleware.
+  static String _appModul(String raw) {
+    final m = raw.trim().toUpperCase();
+    if (m == 'CSO' || m == 'CSR') return 'CSO';
+    if (m == 'BO' || m == 'BO_CORE') return 'BO';
+    if (m == 'TELLER') return 'TELLER';
+    return 'CMS';
   }
 
-  String _groupTitle(CoreAccessModel item) => _groupKey(item);
+  static const Map<String, String> _modulLabel = {'CMS': 'CMS Core', 'CSO': 'CSO', 'BO': 'Back Office', 'TELLER': 'Teller'};
+
+  // CMS dipecah per kelompok (SETUP, MASTER); aplikasi lain satu section per modul.
+  String _groupKey(CoreAccessModel item) {
+    final modul = _appModul(item.modul);
+    if (modul != 'CMS') return modul;
+    final menu = item.menu.trim().toUpperCase();
+    return 'CMS / ${menu.isEmpty ? 'LAINNYA' : menu}';
+  }
+
+  String _groupTitle(CoreAccessModel item) {
+    final modul = _appModul(item.modul);
+    final label = _modulLabel[modul] ?? modul;
+    if (modul != 'CMS') return label;
+    final menu = item.menu.trim().toUpperCase();
+    return '$label - ${menu.isEmpty ? 'LAINNYA' : menu}';
+  }
 
   String _childTitle(CoreAccessModel item) {
     final parts = <String>[];
-    for (final value in [item.menu, item.submenu, item.subsubmenu]) {
+    // Untuk CMS nama kelompok (SETUP/MASTER) sudah jadi judul section.
+    final levels = _appModul(item.modul) == 'CMS' ? [item.submenu, item.subsubmenu] : [item.menu, item.submenu, item.subsubmenu];
+    for (final value in levels) {
       final title = value.trim();
       if (title.isEmpty) continue;
       if (parts.isNotEmpty && parts.last.toLowerCase() == title.toLowerCase()) continue;
@@ -521,7 +549,17 @@ class _LevelUserPageState extends State<LevelUserPage> {
                                       Expanded(
                                         child: _loadingDetail
                                             ? const Center(child: CircularProgressIndicator())
-                                            : _GroupedAccessList(
+                                            : !_selectedUser!.isSuperAdmin && _selectedUser!.modulAkses.isEmpty
+                                                ? const Center(
+                                                    child: Padding(
+                                                      padding: EdgeInsets.all(24),
+                                                      child: Text(
+                                                        'User ini belum diberi modul. Centang modulnya dulu di menu Login User, lalu atur menu aksesnya di sini.',
+                                                        textAlign: TextAlign.center,
+                                                      ),
+                                                    ),
+                                                  )
+                                                : _GroupedAccessList(
                                                 disabled: _selectedUser!.isSuperAdmin || !_canUpdate,
                                                 groups: _groupedAccess,
                                                 sourceAccess: _draftAccess,
