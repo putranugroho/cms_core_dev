@@ -1,6 +1,5 @@
 import 'package:cms_core/repository/saving_product_repository.dart';
 import 'package:cms_core/utils/colors.dart';
-import 'package:cms_core/utils/informationdialog.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
@@ -17,9 +16,16 @@ const List<Map<String, String>> tcodeLimitTransaksi = [
   {'tcode': '6400', 'keterangan': 'Penutupan Deposito'},
 ];
 
-/// Setup Limit Transaksi: daftar TCODE dan konfigurasi DEBET/KREDIT per TCODE,
-/// bentuknya sama dengan menu Transaksi Collector di CIS. Konfigurasi baru
-/// disimpan di memori (hilang saat halaman dimuat ulang) sampai API-nya ada.
+const _garis = Color(0xffDCE3DF);
+const _teksSekunder = Color(0xff5F6B66);
+const _teksPudar = Color(0xff8A948F);
+const _hijau = Color(0xff1E7B4A);
+const _hijauMuda = Color(0xffE3F4EA);
+const _merah = Color(0xffB3261E);
+
+/// Setup Limit Transaksi: akun debet dan kredit per TCODE. Klik baris untuk
+/// membuka form-nya tepat di bawah baris itu. Konfigurasi baru disimpan di
+/// memori (hilang saat halaman dimuat ulang) sampai API-nya ada.
 class LimitTransaksiPage extends StatelessWidget {
   const LimitTransaksiPage({super.key});
 
@@ -28,446 +34,403 @@ class LimitTransaksiPage extends StatelessWidget {
     return ChangeNotifierProvider(
       create: (_) => LimitTransaksiNotifier(context: context),
       child: Consumer<LimitTransaksiNotifier>(
-        builder: (context, value, child) => SafeArea(
+        builder: (context, value, _) => SafeArea(
           child: Scaffold(
             backgroundColor: const Color(0xffF3F5F4),
-            body: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                _buildHeader(),
-                Expanded(
-                  child: SingleChildScrollView(
-                    padding: const EdgeInsets.all(20),
-                    child: Form(
-                      key: value.keyForm,
-                      child: Column(
-                        children: [
-                          _buildInfoBanner(),
-                          const SizedBox(height: 16),
-                          _buildMasterSection(value),
-                          if (value.showDetail) ...[
-                            const SizedBox(height: 24),
-                            _buildDetailSection(value),
-                            const SizedBox(height: 20),
-                            _buildButtonSection(value),
-                          ],
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildHeader() {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 22),
-      color: colorPrimary,
-      child: const Text(
-        'Limit Transaksi',
-        style: TextStyle(color: Colors.white, fontSize: 24, fontWeight: FontWeight.w700),
-      ),
-    );
-  }
-
-  Widget _buildInfoBanner() {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-      decoration: BoxDecoration(
-        color: const Color(0xffE6F4FC),
-        border: Border.all(color: const Color(0xffB3DDF5)),
-        borderRadius: BorderRadius.circular(8),
-      ),
-      child: const Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Icon(Icons.info_outline, size: 18, color: colorPrimary),
-          SizedBox(width: 10),
-          Expanded(
-            child: Text(
-              'Daftar TCODE beserta status konfigurasinya ditampilkan di bawah ini.',
-              style: TextStyle(fontSize: 13, color: Color(0xFF1F4A63)),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildMasterSection(LimitTransaksiNotifier value) {
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        border: Border.all(color: const Color(0xffDCE3DF)),
-        borderRadius: BorderRadius.circular(12),
-      ),
-      child: Column(
-        children: [
-          const Row(
-            children: [
-              Expanded(flex: 2, child: Text('TCODE', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14))),
-              SizedBox(width: 12),
-              Expanded(flex: 4, child: Text('Keterangan', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14))),
-              SizedBox(width: 12),
-              Expanded(flex: 1, child: Text('Status', textAlign: TextAlign.center, style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14))),
-              SizedBox(width: 12),
-              SizedBox(width: 100),
-            ],
-          ),
-          const SizedBox(height: 12),
-          ...value.tcodeList.map((row) {
-            final code = row.tcode;
-            final isSelected = value.selectedTcode == code;
-            return Padding(
-              padding: const EdgeInsets.only(bottom: 12),
-              child: Row(
+            body: SingleChildScrollView(
+              padding: const EdgeInsets.all(24),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Expanded(flex: 2, child: _readonlyBox(code)),
-                  const SizedBox(width: 12),
-                  Expanded(flex: 4, child: _readonlyBox(row.keterangan)),
-                  const SizedBox(width: 12),
-                  Expanded(flex: 1, child: _statusBox(row.isConfigured)),
-                  const SizedBox(width: 12),
-                  SizedBox(
-                    width: 100,
-                    child: ElevatedButton(
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: isSelected ? Colors.green : colorPrimary,
-                        foregroundColor: Colors.white,
-                        padding: const EdgeInsets.symmetric(vertical: 14),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                      ),
-                      onPressed: () => value.openTcode(row),
-                      child: Text(isSelected ? 'Tampil' : 'Pilih'),
-                    ),
-                  ),
+                  _Header(value: value),
+                  const SizedBox(height: 16),
+                  _Filter(value: value),
+                  const SizedBox(height: 12),
+                  _Tabel(value: value),
                 ],
               ),
-            );
-          }),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildDetailSection(LimitTransaksiNotifier value) {
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: const Color(0xffF8FAF9),
-        border: Border.all(color: const Color(0xffDCE3DF)),
-        borderRadius: BorderRadius.circular(12),
-      ),
-      child: Column(
-        children: [
-          Container(
-            width: double.infinity,
-            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
-            decoration: const BoxDecoration(
-              color: colorPrimary,
-              borderRadius: BorderRadius.only(topLeft: Radius.circular(10), topRight: Radius.circular(10)),
             ),
-            child: Row(
-              children: [
-                const SizedBox(
-                  width: 120,
-                  child: Text('Transaksi Code', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13, color: Colors.white)),
-                ),
-                Expanded(
-                  child: Row(
-                    children: [
-                      Expanded(flex: 2, child: _readonlyFieldOnPrimary(value.selectedTcodeController, 'TCODE')),
-                      const SizedBox(width: 12),
-                      Expanded(flex: 4, child: _readonlyFieldOnPrimary(value.ketTcode, 'Keterangan')),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 20),
-          _sisiSection(
-            value,
-            judul: 'DEBET',
-            labelJenis: 'Jenis Debit',
-            labelNo: 'No Debit',
-            labelNama: 'Nama Rek Debit',
-            jenis: value.selectedJenisDebit,
-            noCtrl: value.noDebit,
-            namaCtrl: value.namaDebit,
-            onJenis: value.onJenisDebitChanged,
-            onCari: value.verifyDebit,
-            validatorJenis: value.validateJenisDebit,
-            validatorNo: value.validateNoDebit,
-            tombolAtas: !value.isEditMode,
-          ),
-          const SizedBox(height: 20),
-          _sisiSection(
-            value,
-            judul: 'KREDIT',
-            labelJenis: 'Jenis Kredit',
-            labelNo: 'No Kredit',
-            labelNama: 'Nama Rek Kredit',
-            jenis: value.selectedJenisKredit,
-            noCtrl: value.noKredit,
-            namaCtrl: value.namaKredit,
-            onJenis: value.onJenisKreditChanged,
-            onCari: value.verifyKredit,
-            validatorJenis: value.validateJenisKredit,
-            validatorNo: value.validateNoKredit,
-            tombolAtas: false,
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _sisiSection(
-    LimitTransaksiNotifier value, {
-    required String judul,
-    required String labelJenis,
-    required String labelNo,
-    required String labelNama,
-    required String? jenis,
-    required TextEditingController noCtrl,
-    required TextEditingController namaCtrl,
-    required ValueChanged<String?> onJenis,
-    required VoidCallback onCari,
-    required String? Function(String?) validatorJenis,
-    required String? Function(String?) validatorNo,
-    required bool tombolAtas,
-  }) {
-    final noDisabled = LimitTransaksiNotifier.isNoRekDisabled(jenis);
-    final noRequired = LimitTransaksiNotifier.isNoRekRequired(jenis);
-    return Container(
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: const Color(0xffDCE3DF)),
-      ),
-      child: Column(
-        children: [
-          Row(
-            children: [
-              SizedBox(
-                width: 120,
-                child: Text(judul, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: colorPrimary)),
-              ),
-              const Spacer(),
-              if (tombolAtas) ...[
-                OutlinedButton(
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: Colors.red,
-                    side: const BorderSide(color: Colors.red),
-                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
-                  ),
-                  onPressed: value.closeTcode,
-                  child: const Text('Tutup'),
-                ),
-                const SizedBox(width: 8),
-                ElevatedButton(
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: colorPrimary,
-                    foregroundColor: Colors.white,
-                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
-                  ),
-                  onPressed: value.enableEdit,
-                  child: const Text('Ubah'),
-                ),
-              ],
-            ],
-          ),
-          const SizedBox(height: 16),
-          Row(
-            children: [
-              SizedBox(width: 120, child: Text(labelJenis, style: const TextStyle(fontSize: 12))),
-              Expanded(
-                child: DropdownButtonFormField<String>(
-                  key: ValueKey('$judul-$jenis-${value.isEditMode}'),
-                  initialValue: jenis,
-                  decoration: InputDecoration(
-                    hintText: 'Pilih $labelJenis',
-                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
-                  ),
-                  items: value.isEditMode
-                      ? LimitTransaksiNotifier.jenisOptions.entries.map((e) => DropdownMenuItem(value: e.key, child: Text(e.value))).toList()
-                      : (jenis != null ? [DropdownMenuItem(value: jenis, child: Text(LimitTransaksiNotifier.jenisOptions[jenis] ?? jenis))] : []),
-                  onChanged: value.isEditMode ? onJenis : null,
-                  validator: validatorJenis,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 16),
-          if (noRequired || !noDisabled) ...[
-            Row(
-              children: [
-                SizedBox(width: 120, child: Text(labelNo, style: const TextStyle(fontSize: 12))),
-                Expanded(
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: TextFormField(
-                          controller: noCtrl,
-                          readOnly: !value.isEditMode || noDisabled,
-                          keyboardType: TextInputType.number,
-                          inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                          decoration: InputDecoration(
-                            hintText: noDisabled ? 'Tidak diperlukan untuk jenis ini' : 'Nomor Rekening ${judul == 'DEBET' ? 'Debit' : 'Kredit'}',
-                            filled: true,
-                            fillColor: noDisabled ? const Color(0xffF0F0F0) : Colors.white,
-                          ),
-                          validator: validatorNo,
-                        ),
-                      ),
-                      if (value.isEditMode && noRequired) ...[
-                        const SizedBox(width: 12),
-                        ElevatedButton(
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: colorPrimary,
-                            foregroundColor: Colors.white,
-                            padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 20),
-                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                          ),
-                          onPressed: value.isVerifying ? null : onCari,
-                          child: value.isVerifying
-                              ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
-                              : const Text('Cari'),
-                        ),
-                      ],
-                    ],
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 8),
-            Row(
-              children: [
-                SizedBox(width: 120, child: Text(labelNama, style: const TextStyle(fontSize: 12))),
-                Expanded(child: _readonlyField(namaCtrl, 'Nama Rekening ${judul == 'DEBET' ? 'Debit' : 'Kredit'}')),
-              ],
-            ),
-          ],
-        ],
-      ),
-    );
-  }
-
-  Widget _buildButtonSection(LimitTransaksiNotifier value) {
-    return Row(
-      children: [
-        Expanded(
-          child: ElevatedButton(
-            onPressed: value.cancel,
-            style: ElevatedButton.styleFrom(
-              backgroundColor: Colors.grey.shade600,
-              foregroundColor: Colors.white,
-              padding: const EdgeInsets.symmetric(vertical: 14),
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-            ),
-            child: const Text('Batal'),
           ),
         ),
-        const SizedBox(width: 12),
-        Expanded(
-          child: ElevatedButton(
-            onPressed: value.submit,
-            style: ElevatedButton.styleFrom(
-              backgroundColor: colorPrimary,
-              foregroundColor: Colors.white,
-              padding: const EdgeInsets.symmetric(vertical: 14),
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-            ),
-            child: const Text('Simpan'),
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _readonlyBox(String text) {
-    return Container(
-      height: 52,
-      alignment: Alignment.centerLeft,
-      padding: const EdgeInsets.symmetric(horizontal: 12),
-      decoration: BoxDecoration(
-        color: const Color(0xffF8FAF9),
-        border: Border.all(color: const Color(0xffDCE3DF)),
-        borderRadius: BorderRadius.circular(8),
-      ),
-      child: Text(text, style: const TextStyle(fontSize: 14), overflow: TextOverflow.ellipsis),
-    );
-  }
-
-  Widget _statusBox(bool isConfigured) {
-    return Container(
-      height: 52,
-      alignment: Alignment.center,
-      decoration: BoxDecoration(
-        color: isConfigured ? Colors.green.shade50 : Colors.red.shade50,
-        border: Border.all(color: isConfigured ? Colors.green : Colors.red),
-        borderRadius: BorderRadius.circular(8),
-      ),
-      child: Text(
-        isConfigured ? 'Y' : 'N',
-        style: TextStyle(
-          fontSize: 12,
-          fontWeight: FontWeight.bold,
-          color: isConfigured ? Colors.green.shade700 : Colors.red.shade700,
-        ),
-      ),
-    );
-  }
-
-  Widget _readonlyField(TextEditingController controller, String label) {
-    return TextFormField(
-      controller: controller,
-      readOnly: true,
-      decoration: InputDecoration(
-        labelText: label,
-        filled: true,
-        fillColor: const Color(0xffF8FAF9),
-        border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
-      ),
-    );
-  }
-
-  Widget _readonlyFieldOnPrimary(TextEditingController controller, String label) {
-    const garis = OutlineInputBorder(
-      borderRadius: BorderRadius.all(Radius.circular(8)),
-      borderSide: BorderSide(color: Colors.white38),
-    );
-    return TextFormField(
-      controller: controller,
-      readOnly: true,
-      style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600),
-      decoration: InputDecoration(
-        labelText: label,
-        labelStyle: const TextStyle(color: Colors.white70, fontSize: 12),
-        floatingLabelStyle: const TextStyle(color: Colors.white70, fontSize: 12),
-        filled: true,
-        fillColor: Colors.white.withValues(alpha: 0.15),
-        contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-        border: garis,
-        enabledBorder: garis,
-        focusedBorder: garis.copyWith(borderSide: const BorderSide(color: Colors.white)),
       ),
     );
   }
 }
 
-/// Satu baris TCODE beserta konfigurasi DEBET/KREDIT-nya (di memori).
+class _Header extends StatelessWidget {
+  final LimitTransaksiNotifier value;
+  const _Header({required this.value});
+
+  @override
+  Widget build(BuildContext context) {
+    final selesai = value.jumlahDiatur;
+    final total = value.tcodeList.length;
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.end,
+      children: [
+        const Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('Limit Transaksi', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w600)),
+              SizedBox(height: 4),
+              Text('Atur akun debet dan kredit untuk setiap kode transaksi.', style: TextStyle(color: _teksSekunder)),
+            ],
+          ),
+        ),
+        SizedBox(
+          width: 220,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              Text('$selesai dari $total TCODE sudah diatur', style: const TextStyle(fontSize: 13, color: _teksSekunder)),
+              const SizedBox(height: 6),
+              ClipRRect(
+                borderRadius: BorderRadius.circular(99),
+                child: LinearProgressIndicator(
+                  value: total == 0 ? 0 : selesai / total,
+                  minHeight: 6,
+                  color: colorPrimary,
+                  backgroundColor: const Color(0xffE4E9E6),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _Filter extends StatelessWidget {
+  final LimitTransaksiNotifier value;
+  const _Filter({required this.value});
+
+  @override
+  Widget build(BuildContext context) {
+    Widget chip(String label, bool aktif, VoidCallback onTap) => Padding(
+          padding: const EdgeInsets.only(right: 8),
+          child: ChoiceChip(
+            label: Text(label),
+            selected: aktif,
+            onSelected: (_) => onTap(),
+            showCheckmark: false,
+            selectedColor: colorPrimary.withValues(alpha: 0.12),
+            labelStyle: TextStyle(color: aktif ? colorPrimary : _teksSekunder, fontWeight: aktif ? FontWeight.w600 : FontWeight.w400),
+            side: BorderSide(color: aktif ? colorPrimary : _garis),
+            backgroundColor: Colors.white,
+          ),
+        );
+    return Row(
+      children: [
+        chip('Semua', !value.hanyaBelumDiatur, () => value.setFilter(false)),
+        chip('Belum diatur (${value.tcodeList.length - value.jumlahDiatur})', value.hanyaBelumDiatur, () => value.setFilter(true)),
+      ],
+    );
+  }
+}
+
+class _Tabel extends StatelessWidget {
+  final LimitTransaksiNotifier value;
+  const _Tabel({required this.value});
+
+  static const _judul = TextStyle(fontSize: 12, color: _teksSekunder, fontWeight: FontWeight.w600);
+
+  @override
+  Widget build(BuildContext context) {
+    final rows = value.barisTampil;
+    return Container(
+      decoration: BoxDecoration(color: Colors.white, border: Border.all(color: _garis), borderRadius: BorderRadius.circular(12)),
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const Padding(
+            padding: EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+            child: Row(
+              children: [
+                SizedBox(width: 80, child: Text('TCODE', style: _judul)),
+                Expanded(flex: 3, child: Text('Transaksi', style: _judul)),
+                Expanded(flex: 4, child: Text('Pengaturan', style: _judul)),
+                SizedBox(width: 130, child: Text('Status', style: _judul)),
+                SizedBox(width: 24),
+              ],
+            ),
+          ),
+          if (rows.isEmpty)
+            Container(
+              decoration: const BoxDecoration(border: Border(top: BorderSide(color: _garis))),
+              padding: const EdgeInsets.symmetric(vertical: 32),
+              child: const Column(
+                children: [
+                  Icon(Icons.task_alt, color: _hijau, size: 32),
+                  SizedBox(height: 8),
+                  Text('Semua TCODE sudah diatur', style: TextStyle(fontWeight: FontWeight.w600)),
+                  SizedBox(height: 4),
+                  Text('Pilih filter Semua untuk melihat atau mengubah pengaturannya.', style: TextStyle(color: _teksSekunder)),
+                ],
+              ),
+            ),
+          for (final row in rows) ...[
+            _Baris(value: value, row: row),
+            if (value.selectedTcode == row.tcode) _FormBaris(value: value, row: row),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _Baris extends StatelessWidget {
+  final LimitTransaksiNotifier value;
+  final TcodeLimit row;
+  const _Baris({required this.value, required this.row});
+
+  @override
+  Widget build(BuildContext context) {
+    final terbuka = value.selectedTcode == row.tcode;
+    return Material(
+      color: terbuka ? colorPrimary.withValues(alpha: 0.07) : Colors.white,
+      child: InkWell(
+        onTap: () => value.toggle(row),
+        child: Container(
+          decoration: const BoxDecoration(border: Border(top: BorderSide(color: _garis))),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+          child: Row(
+            children: [
+              SizedBox(
+                width: 80,
+                child: Text(row.tcode, style: const TextStyle(fontFamily: 'monospace', fontWeight: FontWeight.w600)),
+              ),
+              Expanded(flex: 3, child: Text(row.keterangan, overflow: TextOverflow.ellipsis)),
+              Expanded(
+                flex: 4,
+                child: Text(
+                  row.ringkasan ?? 'Belum ada',
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 13, color: row.isConfigured ? _teksSekunder : _teksPudar),
+                ),
+              ),
+              SizedBox(width: 130, child: Align(alignment: Alignment.centerLeft, child: _StatusChip(diatur: row.isConfigured))),
+              SizedBox(
+                width: 24,
+                child: Icon(terbuka ? Icons.keyboard_arrow_up : Icons.keyboard_arrow_down, color: _teksPudar),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _StatusChip extends StatelessWidget {
+  final bool diatur;
+  const _StatusChip({required this.diatur});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      decoration: BoxDecoration(
+        color: diatur ? _hijauMuda : const Color(0xffEEF1EF),
+        borderRadius: BorderRadius.circular(99),
+      ),
+      child: Text(
+        diatur ? 'Sudah diatur' : 'Belum diatur',
+        style: TextStyle(fontSize: 12, color: diatur ? _hijau : _teksSekunder, fontWeight: FontWeight.w600),
+      ),
+    );
+  }
+}
+
+class _FormBaris extends StatelessWidget {
+  final LimitTransaksiNotifier value;
+  final TcodeLimit row;
+  const _FormBaris({required this.value, required this.row});
+
+  @override
+  Widget build(BuildContext context) {
+    final debet = _SisiCard(value: value, debet: true);
+    final kredit = _SisiCard(value: value, debet: false);
+    return Container(
+      decoration: const BoxDecoration(
+        color: Color(0xffF8FAF9),
+        border: Border(top: BorderSide(color: _garis)),
+      ),
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          LayoutBuilder(
+            builder: (context, c) => c.maxWidth < 640
+                ? Column(
+                    children: [
+                      debet,
+                      const Padding(
+                        padding: EdgeInsets.symmetric(vertical: 6),
+                        child: Icon(Icons.arrow_downward, color: _teksPudar),
+                      ),
+                      kredit,
+                    ],
+                  )
+                : IntrinsicHeight(
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Expanded(child: debet),
+                        const Padding(
+                          padding: EdgeInsets.symmetric(horizontal: 10),
+                          child: Icon(Icons.arrow_forward, color: _teksPudar),
+                        ),
+                        Expanded(child: kredit),
+                      ],
+                    ),
+                  ),
+          ),
+          const SizedBox(height: 8),
+          SizedBox(
+            height: 20,
+            child: Text(value.error ?? '', style: const TextStyle(fontSize: 13, color: _merah)),
+          ),
+          const SizedBox(height: 4),
+          Row(
+            children: [
+              if (row.isConfigured)
+                TextButton.icon(
+                  onPressed: value.hapusPengaturan,
+                  style: TextButton.styleFrom(foregroundColor: _merah),
+                  icon: const Icon(Icons.delete_outline, size: 18),
+                  label: const Text('Hapus pengaturan'),
+                ),
+              const Spacer(),
+              OutlinedButton(
+                onPressed: value.cancel,
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: _teksSekunder,
+                  side: const BorderSide(color: _garis),
+                  padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                ),
+                child: const Text('Batal'),
+              ),
+              const SizedBox(width: 8),
+              ElevatedButton(
+                onPressed: value.submit,
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: colorPrimary,
+                  foregroundColor: Colors.white,
+                  padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 14),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                ),
+                child: const Text('Simpan'),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _SisiCard extends StatelessWidget {
+  final LimitTransaksiNotifier value;
+  final bool debet;
+  const _SisiCard({required this.value, required this.debet});
+
+  @override
+  Widget build(BuildContext context) {
+    final jenis = debet ? value.jenisDebit : value.jenisKredit;
+    final noCtrl = debet ? value.noDebit : value.noKredit;
+    final nama = debet ? value.namaDebit : value.namaKredit;
+    final cariGagal = debet ? value.cariGagalDebit : value.cariGagalKredit;
+    final mencari = value.isVerifying == (debet ? 'd' : 'k');
+
+    Widget petunjuk;
+    if (jenis == '1') {
+      if (nama.isNotEmpty) {
+        petunjuk = Row(children: [
+          const Icon(Icons.check_circle, size: 16, color: _hijau),
+          const SizedBox(width: 6),
+          Expanded(child: Text(nama, style: const TextStyle(fontSize: 13, color: _hijau, fontWeight: FontWeight.w600))),
+        ]);
+      } else if (cariGagal != null) {
+        petunjuk = Text(cariGagal, style: const TextStyle(fontSize: 12, color: _merah));
+      } else {
+        petunjuk = const Text('Isi kode GL lalu tekan Cari.', style: TextStyle(fontSize: 12, color: _teksPudar));
+      }
+    } else if (jenis != null) {
+      petunjuk = Text(
+        'Tidak perlu nomor rekening; akun diambil dari ${LimitTransaksiNotifier.jenisOptions[jenis]!.toLowerCase()} yang bertransaksi.',
+        style: const TextStyle(fontSize: 12, color: _teksPudar),
+      );
+    } else {
+      petunjuk = const SizedBox.shrink();
+    }
+
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(color: Colors.white, border: Border.all(color: _garis), borderRadius: BorderRadius.circular(10)),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(debet ? 'Debet' : 'Kredit', style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 15)),
+          Text(debet ? 'Dana keluar dari' : 'Dana masuk ke', style: const TextStyle(fontSize: 12, color: _teksSekunder)),
+          const SizedBox(height: 12),
+          DropdownButtonFormField<String>(
+            key: ValueKey('${debet ? 'd' : 'k'}-${value.selectedTcode}-$jenis'),
+            initialValue: jenis,
+            isExpanded: true,
+            decoration: InputDecoration(
+              labelText: 'Jenis akun',
+              isDense: true,
+              border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
+            ),
+            items: LimitTransaksiNotifier.jenisOptions.entries.map((e) => DropdownMenuItem(value: e.key, child: Text(e.value))).toList(),
+            onChanged: (v) => value.ubahJenis(debet, v),
+          ),
+          if (jenis == '1') ...[
+            const SizedBox(height: 12),
+            Row(
+              children: [
+                Expanded(
+                  child: TextField(
+                    controller: noCtrl,
+                    keyboardType: TextInputType.number,
+                    inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                    onChanged: (_) => value.noDiubah(debet),
+                    onSubmitted: (_) => value.cari(debet),
+                    decoration: InputDecoration(
+                      labelText: 'Kode GL',
+                      hintText: '0110102',
+                      isDense: true,
+                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                OutlinedButton(
+                  onPressed: mencari ? null : () => value.cari(debet),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: colorPrimary,
+                    side: const BorderSide(color: colorPrimary),
+                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                  ),
+                  child: mencari ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)) : const Text('Cari'),
+                ),
+              ],
+            ),
+          ],
+          const SizedBox(height: 8),
+          petunjuk,
+        ],
+      ),
+    );
+  }
+}
+
+/// Satu baris TCODE beserta pengaturan debet/kredit-nya (di memori).
 class TcodeLimit {
   final String tcode;
   final String keterangan;
@@ -480,7 +443,13 @@ class TcodeLimit {
 
   TcodeLimit({required this.tcode, required this.keterangan});
 
-  bool get isConfigured => (jenisDebit ?? '').isNotEmpty || (jenisKredit ?? '').isNotEmpty;
+  bool get isConfigured => (jenisDebit ?? '').isNotEmpty && (jenisKredit ?? '').isNotEmpty;
+
+  String? get ringkasan {
+    if (!isConfigured) return null;
+    String sisi(String? j, String no) => '${LimitTransaksiNotifier.jenisOptions[j] ?? j}${no.isEmpty ? '' : ' $no'}';
+    return '${sisi(jenisDebit, noDebit)}  →  ${sisi(jenisKredit, noKredit)}';
+  }
 
   void kosongkan() {
     jenisDebit = null;
@@ -496,15 +465,6 @@ class LimitTransaksiNotifier extends ChangeNotifier {
   final BuildContext context;
   LimitTransaksiNotifier({required this.context});
 
-  final GlobalKey<FormState> keyForm = GlobalKey<FormState>();
-
-  final List<TcodeLimit> tcodeList = tcodeLimitTransaksi.map((e) => TcodeLimit(tcode: e['tcode']!, keterangan: e['keterangan']!)).toList();
-
-  bool isVerifying = false;
-  bool showDetail = false;
-  bool isEditMode = true;
-  String? selectedTcode;
-
   static const Map<String, String> jenisOptions = {
     '1': 'GL',
     '2': 'Tabungan',
@@ -514,19 +474,29 @@ class LimitTransaksiNotifier extends ChangeNotifier {
     '6': 'Teller',
   };
 
-  /// Hanya GL (jenis 1) yang wajib dan boleh mengisi no rekening.
-  static bool isNoRekRequired(String? jenis) => jenis == '1';
-  static bool isNoRekDisabled(String? jenis) => jenis != null && jenis.isNotEmpty && jenis != '1';
+  final List<TcodeLimit> tcodeList = tcodeLimitTransaksi.map((e) => TcodeLimit(tcode: e['tcode']!, keterangan: e['keterangan']!)).toList();
 
-  String? selectedJenisDebit;
-  String? selectedJenisKredit;
+  bool hanyaBelumDiatur = false;
+  String? selectedTcode;
+  String? error;
 
-  final TextEditingController selectedTcodeController = TextEditingController();
-  final TextEditingController ketTcode = TextEditingController();
+  /// 'd' atau 'k' saat tombol Cari sisi itu sedang berjalan.
+  String? isVerifying;
+
+  // Draft form baris yang terbuka.
+  String? jenisDebit;
+  String? jenisKredit;
+  String namaDebit = '';
+  String namaKredit = '';
+  String? cariGagalDebit;
+  String? cariGagalKredit;
   final TextEditingController noDebit = TextEditingController();
-  final TextEditingController namaDebit = TextEditingController();
   final TextEditingController noKredit = TextEditingController();
-  final TextEditingController namaKredit = TextEditingController();
+
+  int get jumlahDiatur => tcodeList.where((e) => e.isConfigured).length;
+
+  /// Baris yang sedang dibuka tetap tampil walau filter "Belum diatur".
+  List<TcodeLimit> get barisTampil => hanyaBelumDiatur ? tcodeList.where((e) => !e.isConfigured || e.tcode == selectedTcode).toList() : tcodeList;
 
   TcodeLimit? get _terpilih {
     for (final t in tcodeList) {
@@ -535,175 +505,154 @@ class LimitTransaksiNotifier extends ChangeNotifier {
     return null;
   }
 
-  void openTcode(TcodeLimit row) {
-    selectedTcode = row.tcode;
-    selectedTcodeController.text = row.tcode;
-    ketTcode.text = row.keterangan;
-    selectedJenisDebit = row.jenisDebit;
-    noDebit.text = row.noDebit;
-    namaDebit.text = row.namaDebit;
-    selectedJenisKredit = row.jenisKredit;
-    noKredit.text = row.noKredit;
-    namaKredit.text = row.namaKredit;
-    // Sudah dikonfigurasi: tampil dulu (read-only), ubah lewat tombol Ubah.
-    isEditMode = !row.isConfigured;
-    showDetail = true;
+  void setFilter(bool belum) {
+    hanyaBelumDiatur = belum;
     notifyListeners();
   }
 
-  void enableEdit() {
-    isEditMode = true;
-    notifyListeners();
-  }
-
-  Future<void> closeTcode() async {
-    final row = _terpilih;
-    if (row == null) return;
-    final ok = await showDialog<bool>(
-      context: context,
-      barrierDismissible: false,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Tutup Konfigurasi'),
-        content: Text('Konfigurasi TCODE ${row.tcode} (${row.keterangan}) akan dikosongkan dan statusnya menjadi N. Lanjutkan?'),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Batal')),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(backgroundColor: Colors.red, foregroundColor: Colors.white),
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Ya, Tutup'),
-          ),
-        ],
-      ),
-    );
-    if (ok != true) return;
-    row.kosongkan();
-    _resetForm();
-    isEditMode = true;
-    notifyListeners();
-    if (context.mounted) informationDialog(context, 'Berhasil', 'Konfigurasi berhasil ditutup');
-  }
-
-  void _resetForm() {
-    selectedJenisDebit = null;
-    selectedJenisKredit = null;
-    noDebit.clear();
-    namaDebit.clear();
-    noKredit.clear();
-    namaKredit.clear();
-  }
-
-  void onJenisDebitChanged(String? val) {
-    selectedJenisDebit = val;
-    if (isNoRekDisabled(val)) {
-      noDebit.clear();
-      namaDebit.clear();
-    }
-    notifyListeners();
-  }
-
-  void onJenisKreditChanged(String? val) {
-    selectedJenisKredit = val;
-    if (isNoRekDisabled(val)) {
-      noKredit.clear();
-      namaKredit.clear();
-    }
-    notifyListeners();
-  }
-
-  Future<void> verifyDebit() => _verify(noDebit, namaDebit, 'debit');
-  Future<void> verifyKredit() => _verify(noKredit, namaKredit, 'kredit');
-
-  /// Cari nama GL dari master GL (kode harus sama persis).
-  Future<void> _verify(TextEditingController noCtrl, TextEditingController namaCtrl, String sisi) async {
-    final kode = noCtrl.text.trim();
-    if (kode.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Masukkan nomor rekening $sisi terlebih dahulu')));
+  void toggle(TcodeLimit row) {
+    if (selectedTcode == row.tcode) {
+      cancel();
       return;
     }
-    isVerifying = true;
-    namaCtrl.clear();
+    selectedTcode = row.tcode;
+    jenisDebit = row.jenisDebit;
+    noDebit.text = row.noDebit;
+    namaDebit = row.namaDebit;
+    jenisKredit = row.jenisKredit;
+    noKredit.text = row.noKredit;
+    namaKredit = row.namaKredit;
+    cariGagalDebit = null;
+    cariGagalKredit = null;
+    error = null;
     notifyListeners();
-    String pesan;
-    var ketemu = false;
-    try {
-      final hasil = await SavingProductRepository.searchCoa(keyword: kode);
-      final gl = hasil.where((e) => e.kodeCoa.trim() == kode).toList();
-      if (gl.isNotEmpty) {
-        namaCtrl.text = gl.first.namaCoa;
-        ketemu = true;
-        pesan = 'Rekening ditemukan:\n${gl.first.namaCoa}';
-      } else {
-        pesan = 'Rekening $sisi $kode tidak ditemukan di master GL';
-      }
-    } catch (e) {
-      pesan = e.toString().replaceFirst('Exception: ', '');
-    }
-    isVerifying = false;
-    notifyListeners();
-    if (context.mounted) informationDialog(context, ketemu ? 'Berhasil' : 'Gagal', pesan);
-  }
-
-  String? validateJenisDebit(String? _) => isEditMode && (selectedJenisDebit ?? '').isEmpty ? 'Jenis Debit wajib dipilih' : null;
-
-  String? validateJenisKredit(String? _) => isEditMode && (selectedJenisKredit ?? '').isEmpty ? 'Jenis Kredit wajib dipilih' : null;
-
-  String? validateNoDebit(String? value) =>
-      isEditMode && isNoRekRequired(selectedJenisDebit) && (value ?? '').trim().isEmpty ? 'No Rekening Debit wajib diisi untuk jenis GL' : null;
-
-  String? validateNoKredit(String? value) =>
-      isEditMode && isNoRekRequired(selectedJenisKredit) && (value ?? '').trim().isEmpty ? 'No Rekening Kredit wajib diisi untuk jenis GL' : null;
-
-  bool _validateForm() {
-    if (!(keyForm.currentState?.validate() ?? false)) return false;
-    if (isNoRekRequired(selectedJenisDebit) && namaDebit.text.trim().isEmpty) {
-      informationDialog(context, 'Gagal', 'Nama rekening Debit belum terisi.\nTekan tombol "Cari" untuk verifikasi nomor rekening terlebih dahulu.');
-      return false;
-    }
-    if (isNoRekRequired(selectedJenisKredit) && namaKredit.text.trim().isEmpty) {
-      informationDialog(context, 'Gagal', 'Nama rekening Kredit belum terisi.\nTekan tombol "Cari" untuk verifikasi nomor rekening terlebih dahulu.');
-      return false;
-    }
-    return true;
   }
 
   void cancel() {
-    showDetail = false;
     selectedTcode = null;
-    selectedTcodeController.clear();
-    ketTcode.clear();
-    _resetForm();
-    isEditMode = true;
+    error = null;
+    notifyListeners();
+  }
+
+  void ubahJenis(bool debet, String? v) {
+    if (debet) {
+      jenisDebit = v;
+      noDebit.clear();
+      namaDebit = '';
+      cariGagalDebit = null;
+    } else {
+      jenisKredit = v;
+      noKredit.clear();
+      namaKredit = '';
+      cariGagalKredit = null;
+    }
+    error = null;
+    notifyListeners();
+  }
+
+  /// Kode diubah: nama hasil Cari sebelumnya tidak berlaku lagi.
+  void noDiubah(bool debet) {
+    if (debet) {
+      namaDebit = '';
+      cariGagalDebit = null;
+    } else {
+      namaKredit = '';
+      cariGagalKredit = null;
+    }
+    error = null;
+    notifyListeners();
+  }
+
+  /// Cari nama GL dari master GL (kode harus sama persis).
+  Future<void> cari(bool debet) async {
+    final kode = (debet ? noDebit : noKredit).text.trim();
+    String? gagal;
+    String nama = '';
+    if (kode.isEmpty) {
+      gagal = 'Isi kode GL dulu.';
+    } else {
+      isVerifying = debet ? 'd' : 'k';
+      notifyListeners();
+      try {
+        final hasil = await SavingProductRepository.searchCoa(keyword: kode);
+        final gl = hasil.where((e) => e.kodeCoa.trim() == kode).toList();
+        if (gl.isNotEmpty) {
+          nama = gl.first.namaCoa;
+        } else {
+          gagal = 'Kode GL $kode tidak ditemukan. Periksa lagi kodenya.';
+        }
+      } catch (e) {
+        gagal = 'Master GL tidak bisa dihubungi. Coba lagi.';
+      }
+      isVerifying = null;
+    }
+    if (debet) {
+      namaDebit = nama;
+      cariGagalDebit = gagal;
+    } else {
+      namaKredit = nama;
+      cariGagalKredit = gagal;
+    }
+    error = null;
     notifyListeners();
   }
 
   void submit() {
     final row = _terpilih;
     if (row == null) return;
-    if (!isEditMode) {
-      cancel();
+    if ((jenisDebit ?? '').isEmpty || (jenisKredit ?? '').isEmpty) {
+      error = 'Pilih jenis akun debet dan kredit dulu.';
+    } else if (jenisDebit == '1' && namaDebit.isEmpty) {
+      error = 'Tekan Cari untuk memastikan kode GL debet benar.';
+    } else if (jenisKredit == '1' && namaKredit.isEmpty) {
+      error = 'Tekan Cari untuk memastikan kode GL kredit benar.';
+    } else {
+      error = null;
+    }
+    if (error != null) {
+      notifyListeners();
       return;
     }
-    if (!_validateForm()) return;
     row
-      ..jenisDebit = selectedJenisDebit
+      ..jenisDebit = jenisDebit
       ..noDebit = noDebit.text.trim()
-      ..namaDebit = namaDebit.text.trim()
-      ..jenisKredit = selectedJenisKredit
+      ..namaDebit = namaDebit
+      ..jenisKredit = jenisKredit
       ..noKredit = noKredit.text.trim()
-      ..namaKredit = namaKredit.text.trim();
-    final tcode = row.tcode;
+      ..namaKredit = namaKredit;
     cancel();
-    informationDialog(context, 'Berhasil', 'Konfigurasi TCODE $tcode tersimpan (sementara, belum ke server)');
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text('Pengaturan TCODE ${row.tcode} tersimpan (sementara, belum ke server).')),
+    );
+  }
+
+  Future<void> hapusPengaturan() async {
+    final row = _terpilih;
+    if (row == null) return;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('Hapus pengaturan ${row.tcode}?'),
+        content: Text('Akun debet dan kredit untuk ${row.keterangan} akan dikosongkan. Statusnya kembali menjadi Belum diatur.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Batal')),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(backgroundColor: _merah, foregroundColor: Colors.white),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Hapus'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    row.kosongkan();
+    cancel();
   }
 
   @override
   void dispose() {
-    selectedTcodeController.dispose();
-    ketTcode.dispose();
     noDebit.dispose();
-    namaDebit.dispose();
     noKredit.dispose();
-    namaKredit.dispose();
     super.dispose();
   }
 }
