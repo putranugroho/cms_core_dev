@@ -757,9 +757,12 @@ class _UserFormDialogState extends State<_UserFormDialog> {
   // Penanda di dalam field, hanya setelah karyawan HRIS dipilih dan nilainya kosong.
   Widget? _hrisEmptyHint(TextEditingController controller) {
     if (_selectedEmployee == null || controller.text.trim().isNotEmpty) return null;
-    return Padding(
-      padding: const EdgeInsets.only(right: 12),
-      child: Text('Kosong di HRIS', style: TextStyle(fontSize: 12, color: Colors.grey.shade600)),
+    return Center(
+      widthFactor: 1,
+      child: Padding(
+        padding: const EdgeInsets.only(right: 12),
+        child: Text('Kosong di HRIS', style: TextStyle(fontSize: 12, color: Colors.grey.shade600)),
+      ),
     );
   }
 
