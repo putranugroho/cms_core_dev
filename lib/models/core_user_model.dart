@@ -20,6 +20,8 @@ class CoreUserModel {
 
   // Profil akses: modul aplikasi, teller, AO, otorisasi, limit transaksi.
   final List<String> modulAkses;
+  final String nik;
+  final String departemen;
   final String sbbKasTeller;
   final String namaSbbKasTeller;
   final String noHpTeller;
@@ -52,6 +54,8 @@ class CoreUserModel {
     required this.updatedAt,
     required this.updatedBy,
     this.modulAkses = const [],
+    this.nik = '',
+    this.departemen = '',
     this.sbbKasTeller = '',
     this.namaSbbKasTeller = '',
     this.noHpTeller = '',
@@ -109,6 +113,8 @@ class CoreUserModel {
       updatedAt: _dateToString(json['updated_at']),
       updatedBy: (json['updated_by'] ?? '').toString(),
       modulAkses: _toStringList(json['modul_akses']),
+      nik: (json['nik'] ?? '').toString(),
+      departemen: (json['departemen'] ?? '').toString(),
       sbbKasTeller: (json['sbb_kas_teller'] ?? '').toString(),
       namaSbbKasTeller: (json['nama_sbb_kas_teller'] ?? '').toString(),
       noHpTeller: (json['no_hp_teller'] ?? '').toString(),
@@ -145,6 +151,8 @@ class CoreUserModel {
         'updated_at': updatedAt,
         'updated_by': updatedBy,
         'modul_akses': modulAkses,
+        'nik': nik,
+        'departemen': departemen,
         'sbb_kas_teller': sbbKasTeller,
         'nama_sbb_kas_teller': namaSbbKasTeller,
         'no_hp_teller': noHpTeller,
@@ -198,6 +206,8 @@ class CoreUserModel {
       updatedAt: updatedAt ?? this.updatedAt,
       updatedBy: updatedBy ?? this.updatedBy,
       modulAkses: modulAkses,
+      nik: nik,
+      departemen: departemen,
       sbbKasTeller: sbbKasTeller,
       namaSbbKasTeller: namaSbbKasTeller,
       noHpTeller: noHpTeller,

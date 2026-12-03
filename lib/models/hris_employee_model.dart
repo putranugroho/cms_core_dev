@@ -8,6 +8,7 @@ class HrisEmployeeModel {
     required this.name,
     required this.phone,
     required this.nik,
+    this.department = '',
     required this.employeeStatus,
     required this.officeId,
     required this.officeCode,
@@ -20,6 +21,7 @@ class HrisEmployeeModel {
   final String name;
   final String phone;
   final String nik;
+  final String department;
   final String employeeStatus;
   final String officeId;
   final String officeCode;
@@ -36,6 +38,7 @@ class HrisEmployeeModel {
       name: _s(json['name']),
       phone: _s(json['phone']),
       nik: _s(json['nik']),
+      department: _s(json['department']),
       employeeStatus: _s(json['employee_status']),
       officeId: _s(office['id']),
       officeCode: _s(office['branch_code']),
