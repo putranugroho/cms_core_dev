@@ -1,4 +1,5 @@
 import 'package:cms_core/models/index.dart';
+import 'package:cms_core/module/master/users/limit_transaksi_user_dialog.dart';
 import 'package:cms_core/module/menu/menu_notifier.dart';
 import 'package:cms_core/pref/pref.dart';
 import 'package:cms_core/repository/ao_repository.dart';
@@ -6,7 +7,6 @@ import 'package:cms_core/repository/core_users_repository.dart';
 import 'package:cms_core/repository/hris_repository.dart';
 import 'package:cms_core/repository/saving_product_repository.dart';
 import 'package:cms_core/utils/colors.dart';
-import 'package:cms_core/utils/currency_formatted.dart';
 import 'package:cms_core/utils/informationdialog.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
@@ -436,10 +436,8 @@ class _UserFormDialogState extends State<_UserFormDialog> {
   String _namaAo = '';
   bool _aksesBedaKantor = false;
   bool _hakOtorisasi = false;
-  final TextEditingController _limitDebet = TextEditingController();
-  final TextEditingController _limitKredit = TextEditingController();
-  final TextEditingController _limitSetorTunai = TextEditingController();
-  final TextEditingController _limitTarikTunai = TextEditingController();
+  // Limit per TCODE, diatur lewat popup. Wajib untuk modul BO/Teller.
+  List<UserLimitTransaksi> _limitTransaksi = [];
 
   List<KantorModel> _kantorOptions = [];
   List<HrisEmployeeModel> _employeeResults = [];
@@ -476,10 +474,7 @@ class _UserFormDialogState extends State<_UserFormDialog> {
     _namaAo = u.namaAo;
     _aksesBedaKantor = u.aksesBedaKantor;
     _hakOtorisasi = u.hakOtorisasi;
-    _limitDebet.text = _moneyText(u.limitDebet);
-    _limitKredit.text = _moneyText(u.limitKredit);
-    _limitSetorTunai.text = _moneyText(u.limitSetorTunai);
-    _limitTarikTunai.text = _moneyText(u.limitTarikTunai);
+    _limitTransaksi = List.of(u.limitTransaksi);
     _initBprAndKantor();
     _loadAo();
   }
@@ -488,10 +483,6 @@ class _UserFormDialogState extends State<_UserFormDialog> {
     if (kode.trim().isEmpty) return '';
     return nama.trim().isEmpty ? kode.trim() : '${kode.trim()} - ${nama.trim()}';
   }
-
-  String _moneyText(double value) => value <= 0 ? '' : NumberFormat.decimalPattern('id_ID').format(value.round());
-
-  double _moneyValue(TextEditingController c) => double.tryParse(c.text.replaceAll(RegExp(r'[^0-9]'), '')) ?? 0;
 
   Future<void> _loadAo() async {
     try {
@@ -553,10 +544,6 @@ class _UserFormDialogState extends State<_UserFormDialog> {
     _employeeSearch.dispose();
     _sbbKasTeller.dispose();
     _noHpTeller.dispose();
-    _limitDebet.dispose();
-    _limitKredit.dispose();
-    _limitSetorTunai.dispose();
-    _limitTarikTunai.dispose();
     super.dispose();
   }
 
@@ -712,6 +699,10 @@ class _UserFormDialogState extends State<_UserFormDialog> {
       informationDialog(context, 'Warning', 'No SBB kas teller wajib diisi untuk modul Teller.');
       return;
     }
+    if (_limitWajib && _limitTransaksi.isEmpty) {
+      informationDialog(context, 'Warning', 'Limit transaksi wajib diatur untuk modul Back Office/Teller. Klik "Atur limit".');
+      return;
+    }
     final employeeNameForSave = _nama.text.trim();
     setState(() => _saving = true);
     try {
@@ -737,10 +728,7 @@ class _UserFormDialogState extends State<_UserFormDialog> {
           'nama_ao': _namaAo,
           'akses_beda_kantor': _aksesBedaKantor,
           'hak_otorisasi': _hakOtorisasi,
-          'limit_debet': _moneyValue(_limitDebet),
-          'limit_kredit': _moneyValue(_limitKredit),
-          'limit_setor_tunai': _moneyValue(_limitSetorTunai),
-          'limit_tarik_tunai': _moneyValue(_limitTarikTunai),
+          'limit_transaksi': _limitTransaksi.map((e) => e.toJson()).toList(),
         },
         hrisEmployeeId: _hrisEmployeeId.text,
         hrisEmployeeNo: _hrisEmployeeNo.text,
@@ -1340,26 +1328,67 @@ class _UserFormDialogState extends State<_UserFormDialog> {
     );
   }
 
-  Widget _limitField(String label, TextEditingController controller) {
-    return TextFormField(
-      controller: controller,
-      keyboardType: TextInputType.number,
-      inputFormatters: [CurrencyInputFormatter()],
-      decoration: _formDecoration(label).copyWith(prefixText: 'Rp ', hintText: '0'),
-    );
+  bool get _limitWajib => _moduls.contains('BO') || _moduls.contains('TELLER');
+
+  Future<void> _aturLimit() async {
+    final hasil = await showLimitTransaksiUserDialog(context, userid: _userid.text.trim().toUpperCase(), current: _limitTransaksi);
+    if (hasil != null && mounted) setState(() => _limitTransaksi = hasil);
   }
 
   Widget _limitSection() {
+    final kosong = _limitTransaksi.isEmpty;
+    final kurang = _limitWajib && kosong;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _sectionTitle('Limit transaksi', 'Per transaksi. Kosong = belum diatur.'),
-        _row([
-          _limitField('Debet', _limitDebet),
-          _limitField('Kredit', _limitKredit),
-          _limitField('Setor Tunai', _limitSetorTunai),
-          _limitField('Tarik Tunai', _limitTarikTunai),
-        ]),
+        _sectionTitle('Limit transaksi', _limitWajib ? 'Wajib untuk Back Office/Teller.' : 'Per TCODE. Opsional untuk modul ini.'),
+        Container(
+          padding: const EdgeInsets.fromLTRB(14, 12, 12, 12),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(8),
+            border: Border.all(color: kurang ? const Color(0xffB42318) : const Color(0xffDCE3DF)),
+          ),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: kosong
+                    ? Padding(
+                        padding: const EdgeInsets.only(top: 9),
+                        child: Text(
+                          kurang ? 'Belum ada limit. User Back Office/Teller tidak bisa disimpan tanpa limit.' : 'Belum ada limit transaksi.',
+                          style: TextStyle(fontSize: 12.5, color: kurang ? const Color(0xffB42318) : Colors.grey.shade600),
+                        ),
+                      )
+                    : Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          for (final l in _limitTransaksi)
+                            Tooltip(
+                              message: 'Minimal Rp ${formatNominal(l.minNominal)} · Pending Rp ${formatNominal(l.limitNominal)} · Maksimal Rp ${formatNominal(l.maxNominal)}',
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                                decoration: BoxDecoration(color: const Color(0xffF4F7F5), borderRadius: BorderRadius.circular(6)),
+                                child: Text(
+                                  '${l.tcode} ${l.keterangan} · maks Rp ${formatNominal(l.maxNominal)}',
+                                  style: const TextStyle(fontSize: 12.5, color: Color(0xFF0F172A)),
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
+              ),
+              const SizedBox(width: 12),
+              OutlinedButton.icon(
+                onPressed: _aturLimit,
+                icon: const Icon(Icons.tune, size: 18),
+                label: Text(kosong ? 'Atur limit' : 'Ubah limit (${_limitTransaksi.length})'),
+                style: OutlinedButton.styleFrom(foregroundColor: colorPrimary, side: BorderSide(color: colorPrimary.withValues(alpha: 0.6))),
+              ),
+            ],
+          ),
+        ),
       ],
     );
   }

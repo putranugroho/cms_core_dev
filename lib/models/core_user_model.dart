@@ -34,6 +34,9 @@ class CoreUserModel {
   final double limitSetorTunai;
   final double limitTarikTunai;
 
+  /// Limit per TCODE (tabel limit_transaksi). Wajib untuk modul BO/Teller.
+  final List<UserLimitTransaksi> limitTransaksi;
+
   const CoreUserModel({
     this.id,
     required this.userid,
@@ -67,6 +70,7 @@ class CoreUserModel {
     this.limitKredit = 0,
     this.limitSetorTunai = 0,
     this.limitTarikTunai = 0,
+    this.limitTransaksi = const [],
   });
 
   factory CoreUserModel.empty() {
@@ -126,6 +130,9 @@ class CoreUserModel {
       limitKredit: _toDouble(json['limit_kredit']),
       limitSetorTunai: _toDouble(json['limit_setor_tunai']),
       limitTarikTunai: _toDouble(json['limit_tarik_tunai']),
+      limitTransaksi: json['limit_transaksi'] is List
+          ? (json['limit_transaksi'] as List).whereType<Map>().map((e) => UserLimitTransaksi.fromJson(Map<String, dynamic>.from(e))).toList()
+          : const [],
     );
   }
 
@@ -164,6 +171,7 @@ class CoreUserModel {
         'limit_kredit': limitKredit,
         'limit_setor_tunai': limitSetorTunai,
         'limit_tarik_tunai': limitTarikTunai,
+        'limit_transaksi': limitTransaksi.map((e) => e.toJson()).toList(),
       };
 
   CoreUserModel copyWith({
@@ -219,6 +227,7 @@ class CoreUserModel {
       limitKredit: limitKredit,
       limitSetorTunai: limitSetorTunai,
       limitTarikTunai: limitTarikTunai,
+      limitTransaksi: limitTransaksi,
     );
   }
 
@@ -262,4 +271,41 @@ class CoreUserModel {
     if (raw == '<nil>') return '';
     return raw;
   }
+}
+
+/// Satu baris limit_transaksi: min, max, dan batas pending (limit_nominal)
+/// untuk satu TCODE.
+class UserLimitTransaksi {
+  final String tcode;
+  final String keterangan;
+  final double minNominal;
+  final double maxNominal;
+  final double limitNominal;
+
+  const UserLimitTransaksi({
+    required this.tcode,
+    required this.keterangan,
+    required this.minNominal,
+    required this.maxNominal,
+    required this.limitNominal,
+  });
+
+  factory UserLimitTransaksi.fromJson(Map<String, dynamic> json) {
+    double d(dynamic v) => v is num ? v.toDouble() : double.tryParse((v ?? '').toString()) ?? 0;
+    return UserLimitTransaksi(
+      tcode: (json['tcode'] ?? '').toString(),
+      keterangan: (json['keterangan'] ?? '').toString(),
+      minNominal: d(json['min_nominal']),
+      maxNominal: d(json['max_nominal']),
+      limitNominal: d(json['limit_nominal']),
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+        'tcode': tcode,
+        'keterangan': keterangan,
+        'min_nominal': minNominal,
+        'max_nominal': maxNominal,
+        'limit_nominal': limitNominal,
+      };
 }
