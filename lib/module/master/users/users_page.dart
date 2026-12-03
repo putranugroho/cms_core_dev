@@ -755,109 +755,172 @@ class _UserFormDialogState extends State<_UserFormDialog> {
     return InputDecoration(
       labelText: label,
       helperText: helperText,
+      helperMaxLines: 2,
+      helperStyle: const TextStyle(fontSize: 11),
       suffixIcon: suffixIcon,
-      border: const OutlineInputBorder(),
+      isDense: true,
+      contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 13),
+      border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
       filled: true,
       fillColor: locked ? const Color(0xFFF1F5F9) : Colors.white,
     );
   }
 
-  Widget _employeeInquirySection() {
-    if (widget.isEdit) return const SizedBox.shrink();
-
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: const Color(0xFFF8FAFC),
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: Colors.grey.shade300),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+  Widget _sectionTitle(String title, [String? note]) {
+    return Padding(
+      padding: const EdgeInsets.only(top: 20, bottom: 10),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.end,
         children: [
-          const Text('Inquiry Employee HRIS', style: TextStyle(fontWeight: FontWeight.bold)),
-          const SizedBox(height: 6),
-          Text(
-            'User baru hanya bisa dibuat dari employee yang terdaftar di HRIS. Cari berdasarkan nama, employee no, atau no HP.',
-            style: TextStyle(fontSize: 12, color: Colors.grey.shade700),
-          ),
-          const SizedBox(height: 12),
-          Row(
-            children: [
-              Expanded(
-                child: TextField(
-                  controller: _employeeSearch,
-                  textInputAction: TextInputAction.search,
-                  decoration: _formDecoration('Cari Employee HRIS', suffixIcon: const Icon(Icons.search)),
-                  onSubmitted: (_) => _searchEmployee(),
-                ),
-              ),
-              const SizedBox(width: 10),
-              ElevatedButton.icon(
-                onPressed: _loadingEmployee ? null : _searchEmployee,
-                icon: _loadingEmployee
-                    ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
-                    : const Icon(Icons.search),
-                label: const Text('Cari'),
-                style: ElevatedButton.styleFrom(backgroundColor: colorPrimary, foregroundColor: Colors.white, minimumSize: const Size(90, 50)),
-              ),
-            ],
-          ),
-          if (_employeeError != null) ...[
-            const SizedBox(height: 8),
-            Text(_employeeError!, style: const TextStyle(color: Colors.red, fontSize: 12)),
-          ],
-          if (_employeeResults.isNotEmpty) ...[
-            const SizedBox(height: 10),
-            Container(
-              constraints: const BoxConstraints(maxHeight: 190),
-              decoration: BoxDecoration(border: Border.all(color: Colors.grey.shade300), borderRadius: BorderRadius.circular(8), color: Colors.white),
-              child: ListView.separated(
-                shrinkWrap: true,
-                itemCount: _employeeResults.length,
-                separatorBuilder: (_, __) => const Divider(height: 1),
-                itemBuilder: (_, i) {
-                  final employee = _employeeResults[i];
-                  final selected = _selectedEmployee?.id == employee.id && employee.id.isNotEmpty;
-                  return ListTile(
-                    dense: true,
-                    selected: selected,
-                    selectedTileColor: colorPrimary.withOpacity(0.08),
-                    leading: Icon(selected ? Icons.check_circle : Icons.person_search, color: selected ? Colors.green : colorPrimary),
-                    title: Text(employee.title, style: const TextStyle(fontWeight: FontWeight.w600)),
-                    subtitle: Text('Kantor: ${employee.officeText} • Status: ${employee.employeeStatus.isEmpty ? '-' : employee.employeeStatus}'),
-                    onTap: () => _selectEmployee(employee),
-                  );
-                },
-              ),
-            ),
-          ],
-          if (_selectedEmployee != null) ...[
-            const SizedBox(height: 10),
-            Container(
-              padding: const EdgeInsets.all(10),
-              decoration: BoxDecoration(
-                color: Colors.green.withOpacity(0.08),
-                borderRadius: BorderRadius.circular(8),
-                border: Border.all(color: Colors.green),
-              ),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Icon(Icons.verified_user, color: Colors.green),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      'Employee dipilih: ${_selectedEmployee!.title}\nKantor: ${_selectedEmployee!.officeText}',
-                      style: const TextStyle(fontSize: 12),
-                    ),
-                  ),
-                ],
-              ),
-            ),
+          Text(title, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: Color(0xFF0F172A))),
+          if (note != null) ...[
+            const SizedBox(width: 10),
+            Expanded(child: Text(note, style: TextStyle(fontSize: 12, color: Colors.grey.shade600), overflow: TextOverflow.ellipsis)),
           ],
         ],
       ),
+    );
+  }
+
+  Widget _row(List<Widget> children) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        for (var i = 0; i < children.length; i++) ...[
+          if (i > 0) const SizedBox(width: 12),
+          Expanded(child: children[i]),
+        ],
+      ],
+    );
+  }
+
+  Widget _check(String label, bool value, ValueChanged<bool>? onChanged, {String? tooltip}) {
+    final enabled = onChanged != null;
+    final box = InkWell(
+      borderRadius: BorderRadius.circular(6),
+      onTap: enabled ? () => onChanged(!value) : null,
+      child: Padding(
+        padding: const EdgeInsets.only(right: 10, top: 4, bottom: 4),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            SizedBox(
+              width: 28,
+              height: 28,
+              child: Checkbox(
+                value: value,
+                onChanged: enabled ? (v) => onChanged(v ?? false) : null,
+                activeColor: colorPrimary,
+                materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                visualDensity: VisualDensity.compact,
+              ),
+            ),
+            const SizedBox(width: 4),
+            Text(label, style: TextStyle(fontSize: 13.5, color: enabled ? Colors.black87 : Colors.black38)),
+          ],
+        ),
+      ),
+    );
+    return tooltip == null ? box : Tooltip(message: tooltip, child: box);
+  }
+
+  // Locked sections stay visible but faded until an HRIS employee is chosen.
+  Widget _lockable(Widget child) {
+    return IgnorePointer(
+      ignoring: !_formUnlocked,
+      child: Opacity(opacity: _formUnlocked ? 1 : 0.45, child: child),
+    );
+  }
+
+  Widget _employeeSection() {
+    if (widget.isEdit) return const SizedBox.shrink();
+
+    if (_selectedEmployee != null) {
+      return Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+        decoration: BoxDecoration(
+          color: const Color(0xFFF0FDF4),
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(color: const Color(0xFF86EFAC)),
+        ),
+        child: Row(
+          children: [
+            const Icon(Icons.check_circle, color: Color(0xFF16A34A), size: 20),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                '${_selectedEmployee!.title}   •   Kantor ${_selectedEmployee!.officeText}',
+                style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600),
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+            TextButton(
+              onPressed: () => setState(() {
+                _selectedEmployee = null;
+                _hrisEmployeeId.clear();
+                _hrisEmployeeNo.clear();
+              }),
+              child: const Text('Ganti'),
+            ),
+          ],
+        ),
+      );
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: TextField(
+                controller: _employeeSearch,
+                textInputAction: TextInputAction.search,
+                decoration: _formDecoration('Nama / employee no / no HP', suffixIcon: const Icon(Icons.search, size: 20)),
+                onSubmitted: (_) => _searchEmployee(),
+              ),
+            ),
+            const SizedBox(width: 10),
+            SizedBox(
+              height: 46,
+              child: ElevatedButton(
+                onPressed: _loadingEmployee ? null : _searchEmployee,
+                style: ElevatedButton.styleFrom(backgroundColor: colorPrimary, foregroundColor: Colors.white),
+                child: _loadingEmployee
+                    ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                    : const Text('Cari'),
+              ),
+            ),
+          ],
+        ),
+        if (_employeeError != null) ...[
+          const SizedBox(height: 6),
+          Text(_employeeError!, style: const TextStyle(color: Colors.red, fontSize: 12)),
+        ],
+        if (_employeeResults.isNotEmpty) ...[
+          const SizedBox(height: 8),
+          Container(
+            constraints: const BoxConstraints(maxHeight: 180),
+            decoration: BoxDecoration(border: Border.all(color: Colors.grey.shade300), borderRadius: BorderRadius.circular(8), color: Colors.white),
+            child: ListView.separated(
+              shrinkWrap: true,
+              itemCount: _employeeResults.length,
+              separatorBuilder: (_, __) => const Divider(height: 1),
+              itemBuilder: (_, i) {
+                final employee = _employeeResults[i];
+                return ListTile(
+                  dense: true,
+                  leading: Icon(Icons.person_outline, color: colorPrimary),
+                  title: Text(employee.title, style: const TextStyle(fontWeight: FontWeight.w600)),
+                  subtitle: Text('Kantor ${employee.officeText}'),
+                  trailing: const Text('Pilih'),
+                  onTap: () => _selectEmployee(employee),
+                );
+              },
+            ),
+          ),
+        ],
+      ],
     );
   }
 
@@ -912,15 +975,14 @@ class _UserFormDialogState extends State<_UserFormDialog> {
       readOnly: true,
       decoration: _formDecoration(
         'Kode Kantor',
-        helperText: 'Otomatis dari response inquiry employee HRIS. Tekan Renew jika perlu ambil ulang dari HRIS.',
         readOnly: true,
         enabled: _formUnlocked,
         suffixIcon: IconButton(
-          tooltip: 'Renew kode kantor dari HRIS',
+          tooltip: 'Ambil ulang kode kantor dari HRIS',
           onPressed: _formUnlocked && !_renewingKodeKantor ? _renewKodeKantorFromHris : null,
           icon: _renewingKodeKantor
               ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
-              : const Icon(Icons.refresh),
+              : const Icon(Icons.refresh, size: 20),
         ),
       ),
       validator: (v) => (v ?? '').trim().isEmpty ? 'Kode kantor wajib terisi dari HRIS' : null,
@@ -929,263 +991,229 @@ class _UserFormDialogState extends State<_UserFormDialog> {
 
   @override
   Widget build(BuildContext context) {
+    final maxHeight = MediaQuery.of(context).size.height * 0.88;
     return Dialog(
       backgroundColor: Colors.white,
-      child: Container(
-        color: Colors.white,
-        child: SizedBox(
-          width: 680,
-        child: Form(
-          key: _form,
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.all(24),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(widget.isEdit ? 'Update Login User' : 'Tambah Login User', style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
-                const SizedBox(height: 20),
-                _employeeInquirySection(),
-                if (!widget.isEdit) const SizedBox(height: 16),
-                Container(
-                  padding: const EdgeInsets.all(14),
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(10),
-                    border: Border.all(color: Colors.grey.shade300),
-                  ),
-                  child: IgnorePointer(
-                    ignoring: !_formUnlocked,
+      insetPadding: const EdgeInsets.all(24),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      child: ConstrainedBox(
+        constraints: BoxConstraints(maxWidth: 860, maxHeight: maxHeight),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(24, 18, 12, 14),
+              child: Row(
+                children: [
+                  Expanded(
                     child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        if (!widget.isEdit) ...[
-                          Row(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Expanded(
-                                child: TextFormField(
-                                  controller: _hrisEmployeeId,
-                                  readOnly: true,
-                                  decoration: _formDecoration('Employee ID HRIS', readOnly: true),
-                                  validator: (_) => _hrisEmployeeId.text.trim().isEmpty ? 'Pilih employee HRIS' : null,
-                                ),
-                              ),
-                              const SizedBox(width: 12),
-                              Expanded(
-                                child: TextFormField(
-                                  controller: _hrisEmployeeNo,
-                                  readOnly: true,
-                                  decoration: _formDecoration('Employee No', readOnly: true),
-                                ),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 14),
-                        ],
-                        TextFormField(
-                          controller: _userid,
-                          readOnly: widget.isEdit,
-                          textCapitalization: TextCapitalization.characters,
-                          decoration: _formDecoration('User ID Login', helperText: 'Boleh berbeda dari employee ID / employee no.', readOnly: widget.isEdit, enabled: _formUnlocked),
-                          validator: (v) => (v ?? '').trim().isEmpty ? 'User ID wajib diisi' : null,
-                        ),
-                        const SizedBox(height: 14),
-                        TextFormField(
-                          controller: _nama,
-                          readOnly: !widget.isEdit,
-                          textCapitalization: TextCapitalization.characters,
-                          decoration: _formDecoration('Nama User / Nama Employee HRIS', helperText: 'Untuk user baru otomatis dari HRIS dan tidak bisa diubah.', readOnly: !widget.isEdit, enabled: _formUnlocked),
-                          validator: (v) => (v ?? '').trim().isEmpty ? 'Nama user wajib diisi' : null,
-                        ),
-                        const SizedBox(height: 14),
-                        if (widget.isEdit) ...[
-                          CheckboxListTile(
-                            value: _changePassword,
-                            onChanged: _formUnlocked
-                                ? (v) => setState(() {
-                                      _changePassword = v ?? false;
-                                      if (!_changePassword) _password.clear();
-                                    })
-                                : null,
-                            title: const Text('Ubah password'),
-                            subtitle: const Text('Password hanya dikirim jika opsi ini dicentang.'),
-                            contentPadding: EdgeInsets.zero,
-                          ),
-                          const SizedBox(height: 8),
-                        ],
-                        TextFormField(
-                          controller: _password,
-                          obscureText: _obscure,
-                          enabled: _formUnlocked && (!widget.isEdit || _changePassword),
-                          enableSuggestions: false,
-                          autocorrect: false,
-                          autofillHints: const <String>[],
-                          decoration: _formDecoration(
-                            widget.isEdit ? 'Password baru' : 'Password',
-                            enabled: _formUnlocked && (!widget.isEdit || _changePassword),
-                            suffixIcon: IconButton(
-                              icon: Icon(_obscure ? Icons.visibility : Icons.visibility_off),
-                              onPressed: () => setState(() => _obscure = !_obscure),
-                            ),
-                          ),
-                          validator: (v) {
-                            if (!widget.isEdit && (v ?? '').trim().isEmpty) return 'Password wajib diisi';
-                            if (widget.isEdit && _changePassword && (v ?? '').trim().isEmpty) return 'Password baru wajib diisi';
-                            return null;
-                          },
-                        ),
-                        const SizedBox(height: 14),
-                        _kantorDropdown(),
-                        const SizedBox(height: 6),
+                        Text(widget.isEdit ? 'Ubah Login User' : 'Tambah Login User',
+                            style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+                        const SizedBox(height: 2),
                         Text(
-                          _currentBprId.isEmpty ? 'BPR mengikuti user login.' : 'BPR otomatis mengikuti user login: $_currentBprId',
-                          style: const TextStyle(fontSize: 12, color: Colors.black54),
+                          widget.isEdit ? '${widget.user.userid} - ${widget.user.namauser}' : 'Pilih karyawan HRIS, lalu isi akun dan aksesnya.',
+                          style: TextStyle(fontSize: 12.5, color: Colors.grey.shade600),
                         ),
-                        const SizedBox(height: 14),
-                        TextFormField(
-                          controller: _tglExpired,
-                          readOnly: true,
-                          onTap: _pickDate,
-                          decoration: _formDecoration('Tanggal Expired', readOnly: true, suffixIcon: const Icon(Icons.calendar_month)),
-                        ),
-                        const SizedBox(height: 14),
-                        if (!widget.isEdit)
-                          SwitchListTile(
-                            value: _isActive,
-                            onChanged: (v) => setState(() => _isActive = v),
-                            title: const Text('User aktif'),
-                            contentPadding: EdgeInsets.zero,
-                          )
-                        else
-                          Container(
-                            padding: const EdgeInsets.all(12),
-                            decoration: BoxDecoration(
-                              color: Colors.orange.withOpacity(0.08),
-                              borderRadius: BorderRadius.circular(8),
-                              border: Border.all(color: Colors.orange.withOpacity(0.35)),
-                            ),
-                            child: const Text(
-                              'Status aktif/nonaktif tidak diubah dari form ini. Gunakan tombol Aktifkan/Nonaktifkan di list user.',
-                              style: TextStyle(fontSize: 12, color: Colors.black87),
-                            ),
-                          ),
-                        const SizedBox(height: 8),
-                        SwitchListTile(
-                          value: _isSuperAdmin,
-                          onChanged: widget.currentIsSuperAdmin ? (v) => setState(() => _isSuperAdmin = v) : null,
-                          title: const Text('Super admin'),
-                          subtitle: const Text('Super admin otomatis dapat semua fasilitas dan dapat menyalakan/mematikan CMS Core.'),
-                          contentPadding: EdgeInsets.zero,
-                        ),
-                        const SizedBox(height: 8),
-                        _modulSection(),
-                        const SizedBox(height: 14),
-                        _aoDropdown(),
-                        const SizedBox(height: 8),
-                        SwitchListTile(
-                          value: _aksesBedaKantor,
-                          onChanged: (v) => setState(() => _aksesBedaKantor = v),
-                          title: const Text('Akses beda kantor'),
-                          subtitle: const Text('Boleh bertransaksi untuk rekening/data kantor lain.'),
-                          contentPadding: EdgeInsets.zero,
-                        ),
-                        SwitchListTile(
-                          value: _hakOtorisasi,
-                          onChanged: (v) => setState(() => _hakOtorisasi = v),
-                          title: const Text('Hak otorisasi'),
-                          subtitle: const Text('Boleh mengotorisasi transaksi user lain.'),
-                          contentPadding: EdgeInsets.zero,
-                        ),
-                        const SizedBox(height: 8),
-                        _limitSection(),
                       ],
                     ),
                   ),
-                ),
-                const SizedBox(height: 18),
-                Row(
-                  children: [
-                    Expanded(child: OutlinedButton(onPressed: _saving ? null : () => Navigator.pop(context, false), child: const Text('Batal'))),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: ElevatedButton(
-                        onPressed: _saving || !_formUnlocked ? null : _save,
-                        style: ElevatedButton.styleFrom(backgroundColor: colorPrimary, foregroundColor: Colors.white),
-                        child: _saving
-                            ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
-                            : const Text('Simpan'),
-                      ),
-                    ),
-                  ],
-                ),
-              ],
+                  IconButton(
+                    tooltip: 'Tutup',
+                    onPressed: _saving ? null : () => Navigator.pop(context, false),
+                    icon: const Icon(Icons.close),
+                  ),
+                ],
+              ),
             ),
-          ),
+            const Divider(height: 1),
+            Flexible(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(24, 0, 24, 20),
+                child: Form(
+                  key: _form,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      if (!widget.isEdit) ...[
+                        _sectionTitle('Karyawan', 'User baru harus terdaftar di HRIS.'),
+                        _employeeSection(),
+                      ],
+                      _lockable(_accountSection()),
+                      _lockable(_accessSection()),
+                      _lockable(_limitSection()),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+            const Divider(height: 1),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(24, 12, 24, 14),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      !_formUnlocked ? 'Pilih karyawan dulu untuk mengisi form.' : '',
+                      style: TextStyle(fontSize: 12, color: Colors.grey.shade600),
+                    ),
+                  ),
+                  TextButton(onPressed: _saving ? null : () => Navigator.pop(context, false), child: const Text('Batal')),
+                  const SizedBox(width: 8),
+                  SizedBox(
+                    width: 130,
+                    height: 40,
+                    child: ElevatedButton(
+                      onPressed: _saving || !_formUnlocked ? null : _save,
+                      style: ElevatedButton.styleFrom(backgroundColor: colorPrimary, foregroundColor: Colors.white),
+                      child: _saving
+                          ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                          : const Text('Simpan'),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
         ),
-      ),
-    ),
-  );
-  }
-
-  Widget _sectionBox(String title, String note, List<Widget> children) {
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: const Color(0xFFF8FAFC),
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: Colors.grey.shade300),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(title, style: const TextStyle(fontWeight: FontWeight.bold)),
-          const SizedBox(height: 4),
-          Text(note, style: TextStyle(fontSize: 12, color: Colors.grey.shade700)),
-          const SizedBox(height: 10),
-          ...children,
-        ],
       ),
     );
   }
 
-  Widget _modulSection() {
+  Widget _accountSection() {
+    final passwordEnabled = _formUnlocked && (!widget.isEdit || _changePassword);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _sectionTitle('Akun'),
+        _row([
+          TextFormField(
+            controller: _userid,
+            readOnly: widget.isEdit,
+            textCapitalization: TextCapitalization.characters,
+            decoration: _formDecoration('User ID Login', readOnly: widget.isEdit),
+            validator: (v) => (v ?? '').trim().isEmpty ? 'User ID wajib diisi' : null,
+          ),
+          TextFormField(
+            controller: _nama,
+            readOnly: !widget.isEdit,
+            textCapitalization: TextCapitalization.characters,
+            decoration: _formDecoration('Nama User', readOnly: !widget.isEdit),
+            validator: (v) => (v ?? '').trim().isEmpty ? 'Nama user wajib diisi' : null,
+          ),
+        ]),
+        const SizedBox(height: 12),
+        _row([
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              TextFormField(
+                controller: _password,
+                obscureText: _obscure,
+                enabled: passwordEnabled,
+                enableSuggestions: false,
+                autocorrect: false,
+                autofillHints: const <String>[],
+                decoration: _formDecoration(
+                  widget.isEdit ? 'Password baru' : 'Password',
+                  enabled: passwordEnabled,
+                  suffixIcon: IconButton(
+                    icon: Icon(_obscure ? Icons.visibility : Icons.visibility_off, size: 20),
+                    onPressed: () => setState(() => _obscure = !_obscure),
+                  ),
+                ),
+                validator: (v) {
+                  if (!widget.isEdit && (v ?? '').trim().isEmpty) return 'Password wajib diisi';
+                  if (widget.isEdit && _changePassword && (v ?? '').trim().isEmpty) return 'Password baru wajib diisi';
+                  return null;
+                },
+              ),
+              if (widget.isEdit)
+                _check('Ubah password', _changePassword, (v) => setState(() {
+                      _changePassword = v;
+                      if (!v) _password.clear();
+                    })),
+            ],
+          ),
+          TextFormField(
+            controller: _tglExpired,
+            readOnly: true,
+            onTap: _pickDate,
+            decoration: _formDecoration('Tanggal Expired', readOnly: true, suffixIcon: const Icon(Icons.calendar_month, size: 20)),
+          ),
+        ]),
+        const SizedBox(height: 12),
+        _row([
+          _kantorDropdown(),
+          Wrap(
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              if (!widget.isEdit) _check('User aktif', _isActive, (v) => setState(() => _isActive = v)),
+              _check('Super admin', _isSuperAdmin, widget.currentIsSuperAdmin ? (v) => setState(() => _isSuperAdmin = v) : null,
+                  tooltip: 'Dapat semua modul dan menu, serta bisa menyalakan/mematikan CMS Core.'),
+              if (widget.isEdit)
+                Padding(
+                  padding: const EdgeInsets.only(top: 2),
+                  child: Text('Status aktif diubah lewat tombol di daftar user.', style: TextStyle(fontSize: 11.5, color: Colors.grey.shade600)),
+                ),
+            ],
+          ),
+        ]),
+      ],
+    );
+  }
+
+  Widget _accessSection() {
     final teller = _moduls.contains('TELLER');
-    return _sectionBox(
-      'Modul yang bisa diakses',
-      _isSuperAdmin
-          ? 'Super admin bisa masuk ke semua modul.'
-          : 'User hanya bisa login ke aplikasi yang dicentang. Menu per modul diatur di User Access.',
-      [
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: _modulOptions.map((m) {
-            return FilterChip(
-              label: Text(m.value),
-              selected: _moduls.contains(m.key),
-              selectedColor: colorPrimary.withOpacity(0.15),
-              checkmarkColor: colorPrimary,
-              onSelected: (v) => setState(() => v ? _moduls.add(m.key) : _moduls.remove(m.key)),
-            );
-          }).toList(),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _sectionTitle('Akses', _isSuperAdmin ? 'Super admin otomatis bisa masuk semua modul.' : 'Menu per modul diatur di User Access.'),
+        Row(
+          children: [
+            SizedBox(width: 110, child: Text('Modul', style: TextStyle(fontSize: 13, color: Colors.grey.shade700))),
+            Expanded(
+              child: Wrap(
+                children: _modulOptions
+                    .map((m) => _check(m.value, _moduls.contains(m.key), (v) => setState(() => v ? _moduls.add(m.key) : _moduls.remove(m.key))))
+                    .toList(),
+              ),
+            ),
+          ],
         ),
         if (teller) ...[
-          const SizedBox(height: 14),
-          TextFormField(
-            controller: _sbbKasTeller,
-            readOnly: true,
-            onTap: _pickSbbKasTeller,
-            decoration: _formDecoration('No SBB Kas Teller', readOnly: true, suffixIcon: IconButton(icon: const Icon(Icons.search), onPressed: _pickSbbKasTeller)),
-            validator: (_) => teller && _sbbKasTellerKode.trim().isEmpty ? 'No SBB kas teller wajib diisi untuk modul Teller' : null,
-          ),
-          const SizedBox(height: 14),
-          TextFormField(
-            controller: _noHpTeller,
-            keyboardType: TextInputType.phone,
-            decoration: _formDecoration('No HP Teller', helperText: 'Opsional.'),
-          ),
+          const SizedBox(height: 10),
+          _row([
+            TextFormField(
+              controller: _sbbKasTeller,
+              readOnly: true,
+              onTap: _pickSbbKasTeller,
+              decoration: _formDecoration('No SBB Kas Teller *', readOnly: true,
+                  suffixIcon: IconButton(icon: const Icon(Icons.search, size: 20), onPressed: _pickSbbKasTeller)),
+              validator: (_) => teller && _sbbKasTellerKode.trim().isEmpty ? 'Wajib diisi untuk modul Teller' : null,
+            ),
+            TextFormField(
+              controller: _noHpTeller,
+              keyboardType: TextInputType.phone,
+              decoration: _formDecoration('No HP Teller (opsional)'),
+            ),
+          ]),
         ],
+        const SizedBox(height: 12),
+        _row([
+          _aoDropdown(),
+          Wrap(
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              _check('Akses beda kantor', _aksesBedaKantor, (v) => setState(() => _aksesBedaKantor = v),
+                  tooltip: 'Boleh bertransaksi untuk rekening/data kantor lain.'),
+              _check('Hak otorisasi', _hakOtorisasi, (v) => setState(() => _hakOtorisasi = v),
+                  tooltip: 'Boleh mengotorisasi transaksi user lain.'),
+            ],
+          ),
+        ]),
       ],
     );
   }
@@ -1256,7 +1284,7 @@ class _UserFormDialogState extends State<_UserFormDialog> {
       const DropdownMenuItem(value: '', child: Text('- Tidak ada -')),
       ..._aoOptions.map((ao) => DropdownMenuItem(value: ao.kodeAo, child: Text('${ao.kodeAo} - ${ao.namaAo}', overflow: TextOverflow.ellipsis))),
     ];
-    // Kode tersimpan yang tidak ada lagi di daftar AO tetap ditampilkan.
+    // A saved code no longer in the AO list is still shown.
     if (_kodeAo.isNotEmpty && !_aoOptions.any((ao) => ao.kodeAo == _kodeAo)) {
       items.add(DropdownMenuItem(value: _kodeAo, child: Text(_sbbText(_kodeAo, _namaAo))));
     }
@@ -1271,7 +1299,7 @@ class _UserFormDialogState extends State<_UserFormDialog> {
                 final match = _aoOptions.where((ao) => ao.kodeAo == _kodeAo);
                 _namaAo = match.isEmpty ? '' : match.first.namaAo;
               }),
-      decoration: _formDecoration('Kode AO', helperText: _loadingAo ? 'Memuat daftar AO...' : 'Diambil dari menu Account Officer.'),
+      decoration: _formDecoration(_loadingAo ? 'Kode AO (memuat...)' : 'Kode AO'),
     );
   }
 
@@ -1280,24 +1308,23 @@ class _UserFormDialogState extends State<_UserFormDialog> {
       controller: controller,
       keyboardType: TextInputType.number,
       inputFormatters: [CurrencyInputFormatter()],
-      decoration: _formDecoration(label, helperText: 'Kosong = belum diatur.').copyWith(prefixText: 'Rp '),
+      decoration: _formDecoration(label).copyWith(prefixText: 'Rp ', hintText: '0'),
     );
   }
 
   Widget _limitSection() {
-    return _sectionBox('Limit transaksi', 'Batas nominal per transaksi.', [
-      Row(children: [
-        Expanded(child: _limitField('Limit Debet', _limitDebet)),
-        const SizedBox(width: 12),
-        Expanded(child: _limitField('Limit Kredit', _limitKredit)),
-      ]),
-      const SizedBox(height: 12),
-      Row(children: [
-        Expanded(child: _limitField('Limit Setor Tunai', _limitSetorTunai)),
-        const SizedBox(width: 12),
-        Expanded(child: _limitField('Limit Tarik Tunai', _limitTarikTunai)),
-      ]),
-    ]);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _sectionTitle('Limit transaksi', 'Per transaksi. Kosong = belum diatur.'),
+        _row([
+          _limitField('Debet', _limitDebet),
+          _limitField('Kredit', _limitKredit),
+          _limitField('Setor Tunai', _limitSetorTunai),
+          _limitField('Tarik Tunai', _limitTarikTunai),
+        ]),
+      ],
+    );
   }
 
   String _dateOnly(String raw) {
