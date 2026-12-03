@@ -83,7 +83,7 @@ class _Header extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
-              Text('$selesai dari $total TCODE sudah diatur', style: const TextStyle(fontSize: 13, color: _teksSekunder)),
+              Text('$selesai dari $total TCODE aktif', style: const TextStyle(fontSize: 13, color: _teksSekunder)),
               const SizedBox(height: 6),
               ClipRRect(
                 borderRadius: BorderRadius.circular(99),
@@ -124,7 +124,7 @@ class _Filter extends StatelessWidget {
     return Row(
       children: [
         chip('Semua', !value.hanyaBelumDiatur, () => value.setFilter(false)),
-        chip('Belum diatur (${value.tcodeList.length - value.jumlahDiatur})', value.hanyaBelumDiatur, () => value.setFilter(true)),
+        chip('Belum aktif (${value.tcodeList.length - value.jumlahDiatur})', value.hanyaBelumDiatur, () => value.setFilter(true)),
       ],
     );
   }
@@ -165,7 +165,7 @@ class _Tabel extends StatelessWidget {
                 children: [
                   Icon(Icons.task_alt, color: _hijau, size: 32),
                   SizedBox(height: 8),
-                  Text('Semua TCODE sudah diatur', style: TextStyle(fontWeight: FontWeight.w600)),
+                  Text('Semua TCODE sudah aktif', style: TextStyle(fontWeight: FontWeight.w600)),
                   SizedBox(height: 4),
                   Text('Pilih filter Semua untuk melihat atau mengubah pengaturannya.', style: TextStyle(color: _teksSekunder)),
                 ],
@@ -237,7 +237,7 @@ class _StatusChip extends StatelessWidget {
         borderRadius: BorderRadius.circular(99),
       ),
       child: Text(
-        diatur ? 'Sudah diatur' : 'Belum diatur',
+        diatur ? 'Aktif' : 'Belum aktif',
         style: TextStyle(fontSize: 12, color: diatur ? _hijau : _teksSekunder, fontWeight: FontWeight.w600),
       ),
     );
@@ -495,7 +495,7 @@ class LimitTransaksiNotifier extends ChangeNotifier {
 
   int get jumlahDiatur => tcodeList.where((e) => e.isConfigured).length;
 
-  /// Baris yang sedang dibuka tetap tampil walau filter "Belum diatur".
+  /// Baris yang sedang dibuka tetap tampil walau filter "Belum aktif".
   List<TcodeLimit> get barisTampil => hanyaBelumDiatur ? tcodeList.where((e) => !e.isConfigured || e.tcode == selectedTcode).toList() : tcodeList;
 
   TcodeLimit? get _terpilih {
@@ -633,7 +633,7 @@ class LimitTransaksiNotifier extends ChangeNotifier {
       context: context,
       builder: (ctx) => AlertDialog(
         title: Text('Hapus pengaturan ${row.tcode}?'),
-        content: Text('Akun debet dan kredit untuk ${row.keterangan} akan dikosongkan. Statusnya kembali menjadi Belum diatur.'),
+        content: Text('Akun debet dan kredit untuk ${row.keterangan} akan dikosongkan. Statusnya kembali menjadi Belum aktif.'),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Batal')),
           ElevatedButton(
