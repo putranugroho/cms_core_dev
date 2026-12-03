@@ -54,6 +54,7 @@ class MenuNotifier extends ChangeNotifier {
   static const String routeSandiTransaksiBuku = '/setup/sandi-transaksi-buku';
   static const String routeAgunan = '/setup/agunan';
   static const String routeKategoriAgunan = '/setup/request-kategori';
+  static const String routeLimitTransaksi = '/setup/limit-transaksi';
   static const String routeRak = '/setup/rak';
   static const String routeRateRak = '/setup/rak/relasi';
   static const String routePpap = '/setup/bobot-ppap';
@@ -117,6 +118,7 @@ class MenuNotifier extends ChangeNotifier {
       const CoreMenuItem(title: 'Sandi BI', routePath: routeSandi, page: 6, icon: 'sandi', section: 'SETUP'),
       const CoreMenuItem(title: 'Jam Operasional', routePath: '/setup/jam-operasional', page: 33, icon: 'clock', section: 'SETUP'),
       const CoreMenuItem(title: 'Hari Libur', routePath: '/setup/hari-libur', page: 34, icon: 'calendar-x', section: 'SETUP'),
+      const CoreMenuItem(title: 'Limit Transaksi', routePath: routeLimitTransaksi, page: 36, icon: 'setting', section: 'SETUP'),
       const CoreMenuItem(title: 'Prod Tabungan', routePath: routeProductTabungan, page: 7, icon: 'saving', section: 'SETUP'),
       const CoreMenuItem(title: 'Format Buku Tab', routePath: routeFormatBuku, page: 9, icon: 'print', section: 'SETUP'),
       const CoreMenuItem(title: 'Format Cover Buku', routePath: routeFormatCover, page: 10, icon: 'print', section: 'SETUP'),

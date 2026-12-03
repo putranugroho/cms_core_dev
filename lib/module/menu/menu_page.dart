@@ -24,6 +24,7 @@ import 'package:cms_core/module/master/aba/aba_page.dart';
 import 'package:cms_core/module/setup/third_party/third_party_pages.dart';
 import 'package:cms_core/module/master/rab/rab_page.dart';
 import 'package:cms_core/module/setup/kategori_agunan/kategori_agunan_page.dart';
+import 'package:cms_core/module/setup/limit_transaksi/limit_transaksi_page.dart';
 import 'package:cms_core/utils/auto_logout_wrapper.dart';
 import 'package:cms_core/utils/colors.dart';
 import 'package:cms_core/utils/images_path.dart';
@@ -103,6 +104,8 @@ class MenuPage extends StatelessWidget {
         return const PartyGroupPage();
       case 35:
         return const KategoriAgunanPage();
+      case 36:
+        return const LimitTransaksiPage();
       default:
         if (value.menuItems.isEmpty) return const _NoAccessPage();
         return _buildPageByFirst(value.menuItems.first.page);
@@ -179,6 +182,8 @@ class MenuPage extends StatelessWidget {
         return const PartyGroupPage();
       case 35:
         return const KategoriAgunanPage();
+      case 36:
+        return const LimitTransaksiPage();
       default:
         return const _NoAccessPage();
     }
