@@ -1,3 +1,4 @@
+import 'package:cms_core/repository/limit_transaksi_repository.dart';
 import 'package:cms_core/repository/saving_product_repository.dart';
 import 'package:cms_core/utils/colors.dart';
 import 'package:flutter/material.dart';
@@ -24,8 +25,8 @@ const _hijauMuda = Color(0xffE3F4EA);
 const _merah = Color(0xffB3261E);
 
 /// Setup Limit Transaksi: akun debet dan kredit per TCODE. Klik baris untuk
-/// membuka form-nya tepat di bawah baris itu. Konfigurasi baru disimpan di
-/// memori (hilang saat halaman dimuat ulang) sampai API-nya ada.
+/// membuka form-nya tepat di bawah baris itu. Tersimpan di middleware
+/// (tabel setup_limit_transaksi); TCODE yang diatur = aktif.
 class LimitTransaksiPage extends StatelessWidget {
   const LimitTransaksiPage({super.key});
 
@@ -44,9 +45,22 @@ class LimitTransaksiPage extends StatelessWidget {
                 children: [
                   _Header(value: value),
                   const SizedBox(height: 16),
-                  _Filter(value: value),
-                  const SizedBox(height: 12),
-                  _Tabel(value: value),
+                  if (value.loading)
+                    const Padding(padding: EdgeInsets.all(48), child: Center(child: CircularProgressIndicator()))
+                  else if (value.loadError != null)
+                    Padding(
+                      padding: const EdgeInsets.all(32),
+                      child: Column(children: [
+                        Text(value.loadError!, style: const TextStyle(color: _merah), textAlign: TextAlign.center),
+                        const SizedBox(height: 12),
+                        OutlinedButton(onPressed: value.muat, child: const Text('Coba lagi')),
+                      ]),
+                    )
+                  else ...[
+                    _Filter(value: value),
+                    const SizedBox(height: 12),
+                    _Tabel(value: value),
+                  ],
                 ],
               ),
             ),
@@ -298,7 +312,7 @@ class _FormBaris extends StatelessWidget {
             children: [
               if (row.isConfigured)
                 TextButton.icon(
-                  onPressed: value.hapusPengaturan,
+                  onPressed: value.saving ? null : value.hapusPengaturan,
                   style: TextButton.styleFrom(foregroundColor: _merah),
                   icon: const Icon(Icons.delete_outline, size: 18),
                   label: const Text('Hapus pengaturan'),
@@ -316,14 +330,16 @@ class _FormBaris extends StatelessWidget {
               ),
               const SizedBox(width: 8),
               ElevatedButton(
-                onPressed: value.submit,
+                onPressed: value.saving ? null : value.submit,
                 style: ElevatedButton.styleFrom(
                   backgroundColor: colorPrimary,
                   foregroundColor: Colors.white,
                   padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 14),
                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
                 ),
-                child: const Text('Simpan'),
+                child: value.saving
+                    ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                    : const Text('Simpan'),
               ),
             ],
           ),
@@ -430,7 +446,7 @@ class _SisiCard extends StatelessWidget {
   }
 }
 
-/// Satu baris TCODE beserta pengaturan debet/kredit-nya (di memori).
+/// Satu baris TCODE beserta pengaturan debet/kredit-nya.
 class TcodeLimit {
   final String tcode;
   final String keterangan;
@@ -463,7 +479,40 @@ class TcodeLimit {
 
 class LimitTransaksiNotifier extends ChangeNotifier {
   final BuildContext context;
-  LimitTransaksiNotifier({required this.context});
+  LimitTransaksiNotifier({required this.context}) {
+    muat();
+  }
+
+  bool loading = true;
+  String? loadError;
+  bool saving = false;
+
+  /// Muat setup dari server ke daftar TCODE.
+  Future<void> muat() async {
+    loading = true;
+    loadError = null;
+    notifyListeners();
+    try {
+      final rows = await LimitTransaksiRepository.list();
+      final byTcode = {for (final r in rows) r.tcode: r};
+      for (final t in tcodeList) {
+        final r = byTcode[t.tcode];
+        t.kosongkan();
+        if (r == null) continue;
+        t
+          ..jenisDebit = r.jenisDebit
+          ..noDebit = r.noDebit
+          ..namaDebit = r.namaDebit
+          ..jenisKredit = r.jenisKredit
+          ..noKredit = r.noKredit
+          ..namaKredit = r.namaKredit;
+      }
+    } catch (e) {
+      loadError = e.toString().replaceFirst('Exception: ', '');
+    }
+    loading = false;
+    notifyListeners();
+  }
 
   static const Map<String, String> jenisOptions = {
     '1': 'GL',
@@ -597,7 +646,7 @@ class LimitTransaksiNotifier extends ChangeNotifier {
     notifyListeners();
   }
 
-  void submit() {
+  Future<void> submit() async {
     final row = _terpilih;
     if (row == null) return;
     if ((jenisDebit ?? '').isEmpty || (jenisKredit ?? '').isEmpty) {
@@ -613,16 +662,38 @@ class LimitTransaksiNotifier extends ChangeNotifier {
       notifyListeners();
       return;
     }
+    final data = SetupLimitRow(
+      tcode: row.tcode,
+      keterangan: row.keterangan,
+      jenisDebit: jenisDebit!,
+      noDebit: noDebit.text.trim(),
+      namaDebit: namaDebit,
+      jenisKredit: jenisKredit!,
+      noKredit: noKredit.text.trim(),
+      namaKredit: namaKredit,
+    );
+    saving = true;
+    notifyListeners();
+    try {
+      await LimitTransaksiRepository.save(data);
+    } catch (e) {
+      saving = false;
+      error = e.toString().replaceFirst('Exception: ', '');
+      notifyListeners();
+      return;
+    }
+    saving = false;
     row
-      ..jenisDebit = jenisDebit
-      ..noDebit = noDebit.text.trim()
-      ..namaDebit = namaDebit
-      ..jenisKredit = jenisKredit
-      ..noKredit = noKredit.text.trim()
-      ..namaKredit = namaKredit;
+      ..jenisDebit = data.jenisDebit
+      ..noDebit = data.noDebit
+      ..namaDebit = data.namaDebit
+      ..jenisKredit = data.jenisKredit
+      ..noKredit = data.noKredit
+      ..namaKredit = data.namaKredit;
     cancel();
+    if (!context.mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('Pengaturan TCODE ${row.tcode} tersimpan (sementara, belum ke server).')),
+      SnackBar(content: Text('TCODE ${row.tcode} ${row.keterangan} aktif.')),
     );
   }
 
@@ -633,7 +704,7 @@ class LimitTransaksiNotifier extends ChangeNotifier {
       context: context,
       builder: (ctx) => AlertDialog(
         title: Text('Hapus pengaturan ${row.tcode}?'),
-        content: Text('Akun debet dan kredit untuk ${row.keterangan} akan dikosongkan. Statusnya kembali menjadi Belum aktif.'),
+        content: Text('Akun debet dan kredit untuk ${row.keterangan} akan dikosongkan. Statusnya kembali menjadi Belum aktif, dan TCODE ini tidak bisa lagi dipilih di limit user.'),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Batal')),
           ElevatedButton(
@@ -645,6 +716,17 @@ class LimitTransaksiNotifier extends ChangeNotifier {
       ),
     );
     if (ok != true) return;
+    saving = true;
+    notifyListeners();
+    try {
+      await LimitTransaksiRepository.delete(row.tcode);
+    } catch (e) {
+      saving = false;
+      error = e.toString().replaceFirst('Exception: ', '');
+      notifyListeners();
+      return;
+    }
+    saving = false;
     row.kosongkan();
     cancel();
   }

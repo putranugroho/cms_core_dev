@@ -1,5 +1,5 @@
 import 'package:cms_core/models/index.dart';
-import 'package:cms_core/module/setup/limit_transaksi/limit_transaksi_page.dart';
+import 'package:cms_core/repository/limit_transaksi_repository.dart';
 import 'package:cms_core/utils/colors.dart';
 import 'package:cms_core/utils/currency_formatted.dart';
 import 'package:flutter/material.dart';
@@ -19,11 +19,12 @@ Future<List<UserLimitTransaksi>?> showLimitTransaksiUserDialog(
   BuildContext context, {
   required String userid,
   required List<UserLimitTransaksi> current,
+  required List<SetupLimitRow> aktif,
 }) {
   return showDialog<List<UserLimitTransaksi>>(
     context: context,
     barrierDismissible: false,
-    builder: (_) => _LimitTransaksiUserDialog(userid: userid, current: current),
+    builder: (_) => _LimitTransaksiUserDialog(userid: userid, current: current, aktif: aktif),
   );
 }
 
@@ -77,8 +78,9 @@ class _Baris {
 class _LimitTransaksiUserDialog extends StatefulWidget {
   final String userid;
   final List<UserLimitTransaksi> current;
+  final List<SetupLimitRow> aktif;
 
-  const _LimitTransaksiUserDialog({required this.userid, required this.current});
+  const _LimitTransaksiUserDialog({required this.userid, required this.current, required this.aktif});
 
   @override
   State<_LimitTransaksiUserDialog> createState() => _LimitTransaksiUserDialogState();
@@ -92,11 +94,9 @@ class _LimitTransaksiUserDialogState extends State<_LimitTransaksiUserDialog> {
   void initState() {
     super.initState();
     final byTcode = {for (final l in widget.current) l.tcode: l};
-    // Sumber TCODE sementara = daftar di menu Setup Limit Transaksi.
+    // Hanya TCODE yang aktif di Setup Limit Transaksi.
     _baris = [
-      for (final t in tcodeLimitTransaksi) _Baris(t['tcode']!, t['keterangan']!, byTcode.remove(t['tcode'])),
-      // Limit tersimpan untuk TCODE di luar daftar tetap ditampilkan agar tidak hilang diam-diam.
-      for (final l in byTcode.values) _Baris(l.tcode, l.keterangan, l),
+      for (final t in widget.aktif) _Baris(t.tcode, t.keterangan, byTcode[t.tcode]),
     ]..sort((a, b) => a.tcode.compareTo(b.tcode));
   }
 

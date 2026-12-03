@@ -5,6 +5,7 @@ import 'package:cms_core/pref/pref.dart';
 import 'package:cms_core/repository/ao_repository.dart';
 import 'package:cms_core/repository/core_users_repository.dart';
 import 'package:cms_core/repository/hris_repository.dart';
+import 'package:cms_core/repository/limit_transaksi_repository.dart';
 import 'package:cms_core/repository/saving_product_repository.dart';
 import 'package:cms_core/utils/colors.dart';
 import 'package:cms_core/utils/informationdialog.dart';
@@ -438,6 +439,8 @@ class _UserFormDialogState extends State<_UserFormDialog> {
   bool _hakOtorisasi = false;
   // Limit per TCODE, diatur lewat popup. Wajib untuk modul BO/Teller.
   List<UserLimitTransaksi> _limitTransaksi = [];
+  List<SetupLimitRow>? _tcodeAktif;
+  String? _tcodeAktifError;
 
   List<KantorModel> _kantorOptions = [];
   List<HrisEmployeeModel> _employeeResults = [];
@@ -477,6 +480,7 @@ class _UserFormDialogState extends State<_UserFormDialog> {
     _limitTransaksi = List.of(u.limitTransaksi)..sort((a, b) => a.tcode.compareTo(b.tcode));
     _initBprAndKantor();
     _loadAo();
+    _loadTcodeAktif();
   }
 
   String _sbbText(String kode, String nama) {
@@ -1330,8 +1334,27 @@ class _UserFormDialogState extends State<_UserFormDialog> {
 
   bool get _limitWajib => _moduls.contains('BO') || _moduls.contains('TELLER');
 
+  /// TCODE aktif dari Setup Limit Transaksi. Limit untuk TCODE yang sudah
+  /// tidak aktif dibuang dari form (server menolaknya).
+  Future<void> _loadTcodeAktif() async {
+    setState(() => _tcodeAktifError = null);
+    try {
+      final rows = await LimitTransaksiRepository.tcodeAktif();
+      if (!mounted) return;
+      final aktif = {for (final r in rows) r.tcode};
+      setState(() {
+        _tcodeAktif = rows;
+        _limitTransaksi = _limitTransaksi.where((l) => aktif.contains(l.tcode)).toList();
+      });
+    } catch (e) {
+      if (mounted) setState(() => _tcodeAktifError = e.toString().replaceFirst('Exception: ', ''));
+    }
+  }
+
   Future<void> _aturLimit() async {
-    final hasil = await showLimitTransaksiUserDialog(context, userid: _userid.text.trim().toUpperCase(), current: _limitTransaksi);
+    final aktif = _tcodeAktif;
+    if (aktif == null) return;
+    final hasil = await showLimitTransaksiUserDialog(context, userid: _userid.text.trim().toUpperCase(), current: _limitTransaksi, aktif: aktif);
     if (hasil != null && mounted) setState(() => _limitTransaksi = hasil..sort((a, b) => a.tcode.compareTo(b.tcode)));
   }
 
@@ -1355,10 +1378,19 @@ class _UserFormDialogState extends State<_UserFormDialog> {
                 child: kosong
                     ? Padding(
                         padding: const EdgeInsets.only(top: 9),
-                        child: Text(
-                          kurang ? 'Belum ada limit. User Back Office/Teller tidak bisa disimpan tanpa limit.' : 'Belum ada limit transaksi.',
-                          style: TextStyle(fontSize: 12.5, color: kurang ? const Color(0xffB42318) : Colors.grey.shade600),
-                        ),
+                        child: _tcodeAktifError != null
+                            ? Row(children: [
+                                Flexible(child: Text(_tcodeAktifError!, style: const TextStyle(fontSize: 12.5, color: Color(0xffB42318)))),
+                                TextButton(onPressed: _loadTcodeAktif, child: const Text('Coba lagi')),
+                              ])
+                            : Text(
+                                _tcodeAktif == null
+                                    ? 'Memuat transaksi aktif...'
+                                    : _tcodeAktif!.isEmpty
+                                        ? 'Belum ada transaksi aktif. Aktifkan dulu di menu Setup Limit Transaksi.'
+                                        : 'Belum ada limit. User Back Office/Teller tidak bisa disimpan tanpa limit.',
+                                style: TextStyle(fontSize: 12.5, color: kurang && _tcodeAktif != null ? const Color(0xffB42318) : Colors.grey.shade600),
+                              ),
                       )
                     : Wrap(
                         spacing: 8,
@@ -1381,7 +1413,7 @@ class _UserFormDialogState extends State<_UserFormDialog> {
               ),
               const SizedBox(width: 12),
               OutlinedButton.icon(
-                onPressed: _aturLimit,
+                onPressed: _tcodeAktif == null || _tcodeAktif!.isEmpty ? null : _aturLimit,
                 icon: const Icon(Icons.tune, size: 18),
                 label: Text(kosong ? 'Atur limit' : 'Ubah limit (${_limitTransaksi.length})'),
                 style: OutlinedButton.styleFrom(foregroundColor: colorPrimary, side: BorderSide(color: colorPrimary.withValues(alpha: 0.6))),

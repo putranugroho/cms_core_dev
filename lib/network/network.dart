@@ -892,6 +892,8 @@ class NetworkURL {
 
   // Template SPK per produk kredit: list, detail, create, update, delete.
   static String setupLoanSpkTemplate(String action) => "$url/setup/loan/spk-template/$action";
+  static String setupLimitTransaksi(String action) => "$url/setup/limit-transaksi/$action";
+  static String usersLimitTcode() => "$url/users/limit-tcode";
 
 
   static String setupInventarisList() {
