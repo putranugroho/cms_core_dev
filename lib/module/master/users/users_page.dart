@@ -405,7 +405,7 @@ class _UserFormDialogState extends State<_UserFormDialog> {
   late final TextEditingController _tglExpired;
   late final TextEditingController _hrisEmployeeId;
   late final TextEditingController _hrisEmployeeNo;
-  late final TextEditingController _nik;
+  late final TextEditingController _noKaryawan;
   late final TextEditingController _departemen;
   final TextEditingController _employeeSearch = TextEditingController();
 
@@ -462,7 +462,7 @@ class _UserFormDialogState extends State<_UserFormDialog> {
     _tglExpired = TextEditingController(text: _dateOnly(widget.user.tglExpired));
     _hrisEmployeeId = TextEditingController(text: widget.user.hrisEmployeeId);
     _hrisEmployeeNo = TextEditingController(text: widget.user.hrisEmployeeNo);
-    _nik = TextEditingController(text: widget.user.nik);
+    _noKaryawan = TextEditingController(text: widget.user.noKaryawan.isNotEmpty ? widget.user.noKaryawan : widget.user.hrisEmployeeNo);
     _departemen = TextEditingController(text: widget.user.departemen);
     _isActive = widget.user.isActive;
     _isSuperAdmin = widget.user.isSuperAdmin;
@@ -548,7 +548,7 @@ class _UserFormDialogState extends State<_UserFormDialog> {
     _tglExpired.dispose();
     _hrisEmployeeId.dispose();
     _hrisEmployeeNo.dispose();
-    _nik.dispose();
+    _noKaryawan.dispose();
     _departemen.dispose();
     _employeeSearch.dispose();
     _sbbKasTeller.dispose();
@@ -657,7 +657,7 @@ class _UserFormDialogState extends State<_UserFormDialog> {
       _hrisEmployeeId.text = employee.id.trim();
       _hrisEmployeeNo.text = employee.employeeNo.trim();
       _nama.text = employee.name.trim().toUpperCase();
-      _nik.text = employee.nik.trim();
+      _noKaryawan.text = employee.employeeNo.trim();
       _departemen.text = employee.department.trim();
       if (_userid.text.trim().isEmpty && employee.employeeNo.trim().isNotEmpty) {
         _userid.text = employee.employeeNo.trim().toUpperCase().replaceAll(RegExp(r'[^A-Z0-9_\-]'), '');
@@ -727,7 +727,7 @@ class _UserFormDialogState extends State<_UserFormDialog> {
         isSuperAdmin: _isSuperAdmin,
         // Akses menu diatur di User Access. Modul yang dicabut ikut membuang aksesnya di server.
         profile: {
-          'nik': _nik.text.trim(),
+          'no_karyawan': _noKaryawan.text.trim(),
           'departemen': _departemen.text.trim(),
           'modul_akses': _modulOptions.map((e) => e.key).where(_moduls.contains).toList(),
           'sbb_kas_teller': _moduls.contains('TELLER') ? _sbbKasTellerKode : '',
@@ -970,10 +970,10 @@ class _UserFormDialogState extends State<_UserFormDialog> {
         _hrisEmployeeId.text = selected!.id.trim();
         _hrisEmployeeNo.text = selected.employeeNo.trim();
         _kodeKantor.text = selected.officeCode.trim();
-        _nik.text = selected.nik.trim();
+        _noKaryawan.text = selected.employeeNo.trim();
         _departemen.text = selected.department.trim();
       });
-      informationDialog(context, 'Informasi', 'Data HRIS diperbarui: kantor ${selected.officeText}, NIK dan departemen ikut diambil. Klik Simpan untuk menyimpan.');
+      informationDialog(context, 'Informasi', 'Data HRIS diperbarui: kantor ${selected.officeText}, no karyawan dan departemen ikut diambil. Klik Simpan untuk menyimpan.');
     } catch (e) {
       informationDialog(context, 'Warning', e.toString());
     } finally {
@@ -990,7 +990,7 @@ class _UserFormDialogState extends State<_UserFormDialog> {
         readOnly: true,
         enabled: _formUnlocked,
         suffixIcon: IconButton(
-          tooltip: 'Ambil ulang kode kantor, NIK, dan departemen dari HRIS',
+          tooltip: 'Ambil ulang kode kantor, no karyawan, dan departemen dari HRIS',
           onPressed: _formUnlocked && !_renewingKodeKantor ? _renewKodeKantorFromHris : null,
           icon: _renewingKodeKantor
               ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
@@ -1119,9 +1119,9 @@ class _UserFormDialogState extends State<_UserFormDialog> {
         const SizedBox(height: 12),
         _row([
           TextFormField(
-            controller: _nik,
+            controller: _noKaryawan,
             readOnly: true,
-            decoration: _formDecoration('NIK', readOnly: true, helperText: _nik.text.isEmpty ? 'Kosong di HRIS' : null),
+            decoration: _formDecoration('No. Karyawan', readOnly: true, helperText: _noKaryawan.text.isEmpty ? 'Kosong di HRIS' : null),
           ),
           TextFormField(
             controller: _departemen,
