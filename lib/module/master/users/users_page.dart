@@ -1168,11 +1168,7 @@ class _UserFormDialogState extends State<_UserFormDialog> {
             controller: _userid,
             readOnly: widget.isEdit,
             textCapitalization: TextCapitalization.characters,
-            decoration: _formDecoration(
-              'User ID Login',
-              readOnly: widget.isEdit,
-              helperText: widget.isEdit ? null : 'Buat sendiri, dipakai untuk login. Tidak bisa diubah setelah disimpan.',
-            ),
+            decoration: _formDecoration('User ID Login', readOnly: widget.isEdit),
             validator: (v) => (v ?? '').trim().isEmpty ? 'User ID wajib diisi' : null,
           ),
           TextFormField(
