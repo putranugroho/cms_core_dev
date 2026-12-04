@@ -654,9 +654,7 @@ class _UserFormDialogState extends State<_UserFormDialog> {
       _nama.text = employee.name.trim().toUpperCase();
       _noKaryawan.text = employee.employeeNo.trim();
       _departemen.text = employee.department.trim();
-      if (_userid.text.trim().isEmpty && employee.employeeNo.trim().isNotEmpty) {
-        _userid.text = employee.employeeNo.trim().toUpperCase().replaceAll(RegExp(r'[^A-Z0-9_\-]'), '');
-      }
+      // User ID sengaja tidak diisi otomatis: admin membuatnya sendiri.
       if (employee.officeCode.trim().isNotEmpty) {
         _kodeKantor.text = employee.officeCode.trim();
       }
@@ -1170,7 +1168,11 @@ class _UserFormDialogState extends State<_UserFormDialog> {
             controller: _userid,
             readOnly: widget.isEdit,
             textCapitalization: TextCapitalization.characters,
-            decoration: _formDecoration('User ID Login', readOnly: widget.isEdit),
+            decoration: _formDecoration(
+              'User ID Login',
+              readOnly: widget.isEdit,
+              helperText: widget.isEdit ? null : 'Buat sendiri, dipakai untuk login. Tidak bisa diubah setelah disimpan.',
+            ),
             validator: (v) => (v ?? '').trim().isEmpty ? 'User ID wajib diisi' : null,
           ),
           TextFormField(
