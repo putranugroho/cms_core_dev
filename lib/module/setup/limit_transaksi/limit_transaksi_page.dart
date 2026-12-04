@@ -1,21 +1,9 @@
 import 'package:cms_core/repository/limit_transaksi_repository.dart';
-import 'package:cms_core/repository/saving_product_repository.dart';
 import 'package:cms_core/utils/colors.dart';
+import 'package:cms_core/utils/currency_formatted.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
+import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
-
-/// TCODE transaction-service (docs/api/trx-code.md). Sementara di-hardcode;
-/// nanti diambil dari Dashboard Core.
-const List<Map<String, String>> tcodeLimitTransaksi = [
-  {'tcode': '1100', 'keterangan': 'Tarik Tunai'},
-  {'tcode': '2300', 'keterangan': 'Pindah Buku'},
-  {'tcode': '4600', 'keterangan': 'Setor Tunai'},
-  {'tcode': '6100', 'keterangan': 'Pembukaan Deposito'},
-  {'tcode': '6200', 'keterangan': 'Pembayaran Tagihan Kredit'},
-  {'tcode': '6300', 'keterangan': 'Transaksi Umum'},
-  {'tcode': '6400', 'keterangan': 'Penutupan Deposito'},
-];
 
 const _garis = Color(0xffDCE3DF);
 const _teksSekunder = Color(0xff5F6B66);
@@ -24,9 +12,14 @@ const _hijau = Color(0xff1E7B4A);
 const _hijauMuda = Color(0xffE3F4EA);
 const _merah = Color(0xffB3261E);
 
-/// Setup Limit Transaksi: akun debet dan kredit per TCODE. Klik baris untuk
-/// membuka form-nya tepat di bawah baris itu. Tersimpan di middleware
-/// (tabel setup_limit_transaksi); TCODE yang diatur = aktif.
+final _rupiah = NumberFormat.decimalPattern('id_ID');
+String _rp(double v) => 'Rp ${_rupiah.format(v.round())}';
+
+/// Setup Limit Transaksi: batas nominal minimal dan maksimal per TCODE,
+/// berlaku untuk semua user. Daftar TCODE berasal dari Setup Transaksi
+/// Dashboard Core (status aktif). Klik baris untuk membuka form-nya tepat di
+/// bawah baris itu. TCODE yang sudah punya batas = aktif dan boleh dipilih
+/// di limit user.
 class LimitTransaksiPage extends StatelessWidget {
   const LimitTransaksiPage({super.key});
 
@@ -56,6 +49,11 @@ class LimitTransaksiPage extends StatelessWidget {
                         OutlinedButton(onPressed: value.muat, child: const Text('Coba lagi')),
                       ]),
                     )
+                  else if (value.tcodeList.isEmpty)
+                    const _Kosong(
+                      judul: 'Belum ada TCODE aktif',
+                      teks: 'Tambahkan atau aktifkan TCODE di Setup Transaksi Dashboard Core, lalu muat ulang halaman ini.',
+                    )
                   else ...[
                     _Filter(value: value),
                     const SizedBox(height: 12),
@@ -66,6 +64,29 @@ class LimitTransaksiPage extends StatelessWidget {
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+class _Kosong extends StatelessWidget {
+  final String judul;
+  final String teks;
+  const _Kosong({required this.judul, required this.teks});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(vertical: 40, horizontal: 24),
+      decoration: BoxDecoration(color: Colors.white, border: Border.all(color: _garis), borderRadius: BorderRadius.circular(12)),
+      child: Column(
+        children: [
+          const Icon(Icons.inbox_outlined, color: _teksPudar, size: 32),
+          const SizedBox(height: 8),
+          Text(judul, style: const TextStyle(fontWeight: FontWeight.w600)),
+          const SizedBox(height: 4),
+          Text(teks, style: const TextStyle(color: _teksSekunder), textAlign: TextAlign.center),
+        ],
       ),
     );
   }
@@ -88,29 +109,33 @@ class _Header extends StatelessWidget {
             children: [
               Text('Limit Transaksi', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w600)),
               SizedBox(height: 4),
-              Text('Atur akun debet dan kredit untuk setiap kode transaksi.', style: TextStyle(color: _teksSekunder)),
-            ],
-          ),
-        ),
-        SizedBox(
-          width: 220,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: [
-              Text('$selesai dari $total TCODE aktif', style: const TextStyle(fontSize: 13, color: _teksSekunder)),
-              const SizedBox(height: 6),
-              ClipRRect(
-                borderRadius: BorderRadius.circular(99),
-                child: LinearProgressIndicator(
-                  value: total == 0 ? 0 : selesai / total,
-                  minHeight: 6,
-                  color: colorPrimary,
-                  backgroundColor: const Color(0xffE4E9E6),
-                ),
+              Text(
+                'Atur batas nominal minimal dan maksimal setiap kode transaksi. Limit tiap user harus berada di dalam batas ini.',
+                style: TextStyle(color: _teksSekunder),
               ),
             ],
           ),
         ),
+        if (total > 0)
+          SizedBox(
+            width: 220,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                Text('$selesai dari $total TCODE aktif', style: const TextStyle(fontSize: 13, color: _teksSekunder)),
+                const SizedBox(height: 6),
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(99),
+                  child: LinearProgressIndicator(
+                    value: selesai / total,
+                    minHeight: 6,
+                    color: colorPrimary,
+                    backgroundColor: const Color(0xffE4E9E6),
+                  ),
+                ),
+              ],
+            ),
+          ),
       ],
     );
   }
@@ -163,9 +188,9 @@ class _Tabel extends StatelessWidget {
             padding: EdgeInsets.symmetric(horizontal: 16, vertical: 12),
             child: Row(
               children: [
-                SizedBox(width: 80, child: Text('TCODE', style: _judul)),
+                SizedBox(width: 110, child: Text('TCODE', style: _judul)),
                 Expanded(flex: 3, child: Text('Transaksi', style: _judul)),
-                Expanded(flex: 4, child: Text('Pengaturan', style: _judul)),
+                Expanded(flex: 4, child: Text('Batas nominal', style: _judul)),
                 SizedBox(width: 130, child: Text('Status', style: _judul)),
                 SizedBox(width: 24),
               ],
@@ -181,7 +206,7 @@ class _Tabel extends StatelessWidget {
                   SizedBox(height: 8),
                   Text('Semua TCODE sudah aktif', style: TextStyle(fontWeight: FontWeight.w600)),
                   SizedBox(height: 4),
-                  Text('Pilih filter Semua untuk melihat atau mengubah pengaturannya.', style: TextStyle(color: _teksSekunder)),
+                  Text('Pilih filter Semua untuk melihat atau mengubah batasnya.', style: TextStyle(color: _teksSekunder)),
                 ],
               ),
             ),
@@ -213,8 +238,8 @@ class _Baris extends StatelessWidget {
           child: Row(
             children: [
               SizedBox(
-                width: 80,
-                child: Text(row.tcode, style: const TextStyle(fontFamily: 'monospace', fontWeight: FontWeight.w600)),
+                width: 110,
+                child: Text(row.tcode, overflow: TextOverflow.ellipsis, style: const TextStyle(fontFamily: 'monospace', fontWeight: FontWeight.w600)),
               ),
               Expanded(flex: 3, child: Text(row.keterangan, overflow: TextOverflow.ellipsis)),
               Expanded(
@@ -263,10 +288,26 @@ class _FormBaris extends StatelessWidget {
   final TcodeLimit row;
   const _FormBaris({required this.value, required this.row});
 
+  Widget _field(String label, TextEditingController c) => TextField(
+        controller: c,
+        keyboardType: TextInputType.number,
+        inputFormatters: [CurrencyInputFormatter()],
+        onChanged: (_) => value.ubah(),
+        onSubmitted: (_) => value.submit(),
+        decoration: InputDecoration(
+          labelText: label,
+          prefixText: 'Rp ',
+          isDense: true,
+          filled: true,
+          fillColor: Colors.white,
+          border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
+        ),
+      );
+
   @override
   Widget build(BuildContext context) {
-    final debet = _SisiCard(value: value, debet: true);
-    final kredit = _SisiCard(value: value, debet: false);
+    final min = _field('Minimal', value.minCtrl);
+    final max = _field('Maksimal', value.maxCtrl);
     return Container(
       decoration: const BoxDecoration(
         color: Color(0xffF8FAF9),
@@ -277,37 +318,20 @@ class _FormBaris extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           LayoutBuilder(
-            builder: (context, c) => c.maxWidth < 640
-                ? Column(
-                    children: [
-                      debet,
-                      const Padding(
-                        padding: EdgeInsets.symmetric(vertical: 6),
-                        child: Icon(Icons.arrow_downward, color: _teksPudar),
-                      ),
-                      kredit,
-                    ],
-                  )
-                : IntrinsicHeight(
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Expanded(child: debet),
-                        const Padding(
-                          padding: EdgeInsets.symmetric(horizontal: 10),
-                          child: Icon(Icons.arrow_forward, color: _teksPudar),
-                        ),
-                        Expanded(child: kredit),
-                      ],
-                    ),
-                  ),
+            builder: (context, c) => c.maxWidth < 560
+                ? Column(children: [min, const SizedBox(height: 12), max])
+                : Row(children: [
+                    Expanded(child: min),
+                    const SizedBox(width: 12),
+                    Expanded(child: max),
+                  ]),
           ),
           const SizedBox(height: 8),
-          SizedBox(
-            height: 20,
-            child: Text(value.error ?? '', style: const TextStyle(fontSize: 13, color: _merah)),
+          Text(
+            value.error ?? 'Minimal boleh 0. Saat membuat atau mengubah user, minimal dan maksimal user harus berada di antara batas ini.',
+            style: TextStyle(fontSize: 13, color: value.error != null ? _merah : _teksSekunder),
           ),
-          const SizedBox(height: 4),
+          const SizedBox(height: 12),
           Row(
             children: [
               if (row.isConfigured)
@@ -315,7 +339,7 @@ class _FormBaris extends StatelessWidget {
                   onPressed: value.saving ? null : value.hapusPengaturan,
                   style: TextButton.styleFrom(foregroundColor: _merah),
                   icon: const Icon(Icons.delete_outline, size: 18),
-                  label: const Text('Hapus pengaturan'),
+                  label: const Text('Hapus batas'),
                 ),
               const Spacer(),
               OutlinedButton(
@@ -349,132 +373,18 @@ class _FormBaris extends StatelessWidget {
   }
 }
 
-class _SisiCard extends StatelessWidget {
-  final LimitTransaksiNotifier value;
-  final bool debet;
-  const _SisiCard({required this.value, required this.debet});
-
-  @override
-  Widget build(BuildContext context) {
-    final jenis = debet ? value.jenisDebit : value.jenisKredit;
-    final noCtrl = debet ? value.noDebit : value.noKredit;
-    final nama = debet ? value.namaDebit : value.namaKredit;
-    final cariGagal = debet ? value.cariGagalDebit : value.cariGagalKredit;
-    final mencari = value.isVerifying == (debet ? 'd' : 'k');
-
-    Widget petunjuk;
-    if (jenis == '1') {
-      if (nama.isNotEmpty) {
-        petunjuk = Row(children: [
-          const Icon(Icons.check_circle, size: 16, color: _hijau),
-          const SizedBox(width: 6),
-          Expanded(child: Text(nama, style: const TextStyle(fontSize: 13, color: _hijau, fontWeight: FontWeight.w600))),
-        ]);
-      } else if (cariGagal != null) {
-        petunjuk = Text(cariGagal, style: const TextStyle(fontSize: 12, color: _merah));
-      } else {
-        petunjuk = const Text('Isi kode GL lalu tekan Cari.', style: TextStyle(fontSize: 12, color: _teksPudar));
-      }
-    } else if (jenis != null) {
-      petunjuk = Text(
-        'Tidak perlu nomor rekening; akun diambil dari ${LimitTransaksiNotifier.jenisOptions[jenis]!.toLowerCase()} yang bertransaksi.',
-        style: const TextStyle(fontSize: 12, color: _teksPudar),
-      );
-    } else {
-      petunjuk = const SizedBox.shrink();
-    }
-
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(color: Colors.white, border: Border.all(color: _garis), borderRadius: BorderRadius.circular(10)),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(debet ? 'Debet' : 'Kredit', style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 15)),
-          Text(debet ? 'Dana keluar dari' : 'Dana masuk ke', style: const TextStyle(fontSize: 12, color: _teksSekunder)),
-          const SizedBox(height: 12),
-          DropdownButtonFormField<String>(
-            key: ValueKey('${debet ? 'd' : 'k'}-${value.selectedTcode}-$jenis'),
-            initialValue: jenis,
-            isExpanded: true,
-            decoration: InputDecoration(
-              labelText: 'Jenis akun',
-              isDense: true,
-              border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
-            ),
-            items: LimitTransaksiNotifier.jenisOptions.entries.map((e) => DropdownMenuItem(value: e.key, child: Text(e.value))).toList(),
-            onChanged: (v) => value.ubahJenis(debet, v),
-          ),
-          if (jenis == '1') ...[
-            const SizedBox(height: 12),
-            Row(
-              children: [
-                Expanded(
-                  child: TextField(
-                    controller: noCtrl,
-                    keyboardType: TextInputType.number,
-                    inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                    onChanged: (_) => value.noDiubah(debet),
-                    onSubmitted: (_) => value.cari(debet),
-                    decoration: InputDecoration(
-                      labelText: 'Kode GL',
-                      hintText: '0110102',
-                      isDense: true,
-                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                OutlinedButton(
-                  onPressed: mencari ? null : () => value.cari(debet),
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: colorPrimary,
-                    side: const BorderSide(color: colorPrimary),
-                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                  ),
-                  child: mencari ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)) : const Text('Cari'),
-                ),
-              ],
-            ),
-          ],
-          const SizedBox(height: 8),
-          petunjuk,
-        ],
-      ),
-    );
-  }
-}
-
-/// Satu baris TCODE beserta pengaturan debet/kredit-nya.
+/// Satu baris TCODE beserta batas nominalnya.
 class TcodeLimit {
   final String tcode;
   final String keterangan;
-  String? jenisDebit;
-  String noDebit = '';
-  String namaDebit = '';
-  String? jenisKredit;
-  String noKredit = '';
-  String namaKredit = '';
+  double? minNominal;
+  double? maxNominal;
 
-  TcodeLimit({required this.tcode, required this.keterangan});
+  TcodeLimit({required this.tcode, required this.keterangan, this.minNominal, this.maxNominal});
 
-  bool get isConfigured => (jenisDebit ?? '').isNotEmpty && (jenisKredit ?? '').isNotEmpty;
+  bool get isConfigured => minNominal != null && maxNominal != null;
 
-  String? get ringkasan {
-    if (!isConfigured) return null;
-    String sisi(String? j, String no) => '${LimitTransaksiNotifier.jenisOptions[j] ?? j}${no.isEmpty ? '' : ' $no'}';
-    return '${sisi(jenisDebit, noDebit)}  →  ${sisi(jenisKredit, noKredit)}';
-  }
-
-  void kosongkan() {
-    jenisDebit = null;
-    noDebit = '';
-    namaDebit = '';
-    jenisKredit = null;
-    noKredit = '';
-    namaKredit = '';
-  }
+  String? get ringkasan => isConfigured ? '${_rp(minNominal!)} – ${_rp(maxNominal!)}' : null;
 }
 
 class LimitTransaksiNotifier extends ChangeNotifier {
@@ -487,60 +397,29 @@ class LimitTransaksiNotifier extends ChangeNotifier {
   String? loadError;
   bool saving = false;
 
-  /// Muat setup dari server ke daftar TCODE.
+  List<TcodeLimit> tcodeList = [];
+
+  bool hanyaBelumDiatur = false;
+  String? selectedTcode;
+  String? error;
+
+  final TextEditingController minCtrl = TextEditingController();
+  final TextEditingController maxCtrl = TextEditingController();
+
+  /// Muat daftar TCODE aktif (Dashboard Core) beserta batasnya.
   Future<void> muat() async {
     loading = true;
     loadError = null;
     notifyListeners();
     try {
       final rows = await LimitTransaksiRepository.list();
-      final byTcode = {for (final r in rows) r.tcode: r};
-      for (final t in tcodeList) {
-        final r = byTcode[t.tcode];
-        t.kosongkan();
-        if (r == null) continue;
-        t
-          ..jenisDebit = r.jenisDebit
-          ..noDebit = r.noDebit
-          ..namaDebit = r.namaDebit
-          ..jenisKredit = r.jenisKredit
-          ..noKredit = r.noKredit
-          ..namaKredit = r.namaKredit;
-      }
+      tcodeList = rows.map((r) => TcodeLimit(tcode: r.tcode, keterangan: r.keterangan, minNominal: r.minNominal, maxNominal: r.maxNominal)).toList();
     } catch (e) {
       loadError = e.toString().replaceFirst('Exception: ', '');
     }
     loading = false;
     notifyListeners();
   }
-
-  static const Map<String, String> jenisOptions = {
-    '1': 'GL',
-    '2': 'Tabungan',
-    '3': 'Deposito',
-    '4': 'Kredit',
-    '5': 'Collector',
-    '6': 'Teller',
-  };
-
-  final List<TcodeLimit> tcodeList = tcodeLimitTransaksi.map((e) => TcodeLimit(tcode: e['tcode']!, keterangan: e['keterangan']!)).toList();
-
-  bool hanyaBelumDiatur = false;
-  String? selectedTcode;
-  String? error;
-
-  /// 'd' atau 'k' saat tombol Cari sisi itu sedang berjalan.
-  String? isVerifying;
-
-  // Draft form baris yang terbuka.
-  String? jenisDebit;
-  String? jenisKredit;
-  String namaDebit = '';
-  String namaKredit = '';
-  String? cariGagalDebit;
-  String? cariGagalKredit;
-  final TextEditingController noDebit = TextEditingController();
-  final TextEditingController noKredit = TextEditingController();
 
   int get jumlahDiatur => tcodeList.where((e) => e.isConfigured).length;
 
@@ -565,14 +444,8 @@ class LimitTransaksiNotifier extends ChangeNotifier {
       return;
     }
     selectedTcode = row.tcode;
-    jenisDebit = row.jenisDebit;
-    noDebit.text = row.noDebit;
-    namaDebit = row.namaDebit;
-    jenisKredit = row.jenisKredit;
-    noKredit.text = row.noKredit;
-    namaKredit = row.namaKredit;
-    cariGagalDebit = null;
-    cariGagalKredit = null;
+    minCtrl.text = row.minNominal == null ? '' : _rupiah.format(row.minNominal!.round());
+    maxCtrl.text = row.maxNominal == null ? '' : _rupiah.format(row.maxNominal!.round());
     error = null;
     notifyListeners();
   }
@@ -583,99 +456,38 @@ class LimitTransaksiNotifier extends ChangeNotifier {
     notifyListeners();
   }
 
-  void ubahJenis(bool debet, String? v) {
-    if (debet) {
-      jenisDebit = v;
-      noDebit.clear();
-      namaDebit = '';
-      cariGagalDebit = null;
-    } else {
-      jenisKredit = v;
-      noKredit.clear();
-      namaKredit = '';
-      cariGagalKredit = null;
-    }
+  void ubah() {
+    if (error == null) return;
     error = null;
     notifyListeners();
   }
 
-  /// Kode diubah: nama hasil Cari sebelumnya tidak berlaku lagi.
-  void noDiubah(bool debet) {
-    if (debet) {
-      namaDebit = '';
-      cariGagalDebit = null;
-    } else {
-      namaKredit = '';
-      cariGagalKredit = null;
-    }
-    error = null;
-    notifyListeners();
+  static double? _angka(TextEditingController c) {
+    final digits = c.text.replaceAll(RegExp(r'[^0-9]'), '');
+    return digits.isEmpty ? null : double.parse(digits);
   }
 
-  /// Cari nama GL dari master GL (kode harus sama persis).
-  Future<void> cari(bool debet) async {
-    final kode = (debet ? noDebit : noKredit).text.trim();
-    String? gagal;
-    String nama = '';
-    if (kode.isEmpty) {
-      gagal = 'Isi kode GL dulu.';
-    } else {
-      isVerifying = debet ? 'd' : 'k';
-      notifyListeners();
-      try {
-        final hasil = await SavingProductRepository.searchCoa(keyword: kode);
-        final gl = hasil.where((e) => e.kodeCoa.trim() == kode).toList();
-        if (gl.isNotEmpty) {
-          nama = gl.first.namaCoa;
-        } else {
-          gagal = 'Kode GL $kode tidak ditemukan. Periksa lagi kodenya.';
-        }
-      } catch (e) {
-        gagal = 'Master GL tidak bisa dihubungi. Coba lagi.';
-      }
-      isVerifying = null;
-    }
-    if (debet) {
-      namaDebit = nama;
-      cariGagalDebit = gagal;
-    } else {
-      namaKredit = nama;
-      cariGagalKredit = gagal;
-    }
-    error = null;
-    notifyListeners();
+  /// Aturan: minimal boleh 0, maksimal wajib dan tidak di bawah minimal.
+  static String? validasi(double? min, double? max) {
+    if (min == null) return 'Isi minimal (boleh 0).';
+    if (max == null) return 'Isi maksimal.';
+    if (max < min) return 'Maksimal tidak boleh di bawah minimal.';
+    return null;
   }
 
   Future<void> submit() async {
     final row = _terpilih;
     if (row == null) return;
-    if ((jenisDebit ?? '').isEmpty || (jenisKredit ?? '').isEmpty) {
-      error = 'Pilih jenis akun debet dan kredit dulu.';
-    } else if (jenisDebit == '1' && namaDebit.isEmpty) {
-      error = 'Tekan Cari untuk memastikan kode GL debet benar.';
-    } else if (jenisKredit == '1' && namaKredit.isEmpty) {
-      error = 'Tekan Cari untuk memastikan kode GL kredit benar.';
-    } else {
-      error = null;
-    }
+    final min = _angka(minCtrl), max = _angka(maxCtrl);
+    error = validasi(min, max);
     if (error != null) {
       notifyListeners();
       return;
     }
-    final data = SetupLimitRow(
-      tcode: row.tcode,
-      keterangan: row.keterangan,
-      jenisDebit: jenisDebit!,
-      noDebit: noDebit.text.trim(),
-      namaDebit: namaDebit,
-      jenisKredit: jenisKredit!,
-      noKredit: noKredit.text.trim(),
-      namaKredit: namaKredit,
-    );
     saving = true;
     notifyListeners();
     try {
-      await LimitTransaksiRepository.save(data);
+      await LimitTransaksiRepository.save(tcode: row.tcode, minNominal: min!, maxNominal: max!);
     } catch (e) {
       saving = false;
       error = e.toString().replaceFirst('Exception: ', '');
@@ -684,16 +496,12 @@ class LimitTransaksiNotifier extends ChangeNotifier {
     }
     saving = false;
     row
-      ..jenisDebit = data.jenisDebit
-      ..noDebit = data.noDebit
-      ..namaDebit = data.namaDebit
-      ..jenisKredit = data.jenisKredit
-      ..noKredit = data.noKredit
-      ..namaKredit = data.namaKredit;
+      ..minNominal = min
+      ..maxNominal = max;
     cancel();
     if (!context.mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('TCODE ${row.tcode} ${row.keterangan} aktif.')),
+      SnackBar(content: Text('Batas ${row.tcode} ${row.keterangan} disimpan: ${row.ringkasan}.')),
     );
   }
 
@@ -703,8 +511,10 @@ class LimitTransaksiNotifier extends ChangeNotifier {
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: Text('Hapus pengaturan ${row.tcode}?'),
-        content: Text('Akun debet dan kredit untuk ${row.keterangan} akan dikosongkan. Statusnya kembali menjadi Belum aktif, dan TCODE ini tidak bisa lagi dipilih di limit user.'),
+        title: Text('Hapus batas ${row.tcode}?'),
+        content: Text(
+          'Batas nominal ${row.keterangan} akan dikosongkan. Statusnya kembali menjadi Belum aktif, dan TCODE ini tidak bisa lagi dipilih di limit user.',
+        ),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Batal')),
           ElevatedButton(
@@ -727,14 +537,16 @@ class LimitTransaksiNotifier extends ChangeNotifier {
       return;
     }
     saving = false;
-    row.kosongkan();
+    row
+      ..minNominal = null
+      ..maxNominal = null;
     cancel();
   }
 
   @override
   void dispose() {
-    noDebit.dispose();
-    noKredit.dispose();
+    minCtrl.dispose();
+    maxCtrl.dispose();
     super.dispose();
   }
 }

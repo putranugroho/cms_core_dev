@@ -1431,7 +1431,7 @@ class _UserFormDialogState extends State<_UserFormDialog> {
               error ??
                   (aktif == null
                       ? 'Memuat transaksi aktif...'
-                      : 'Belum ada transaksi aktif. Aktifkan dulu di menu Setup Limit Transaksi, lalu buka form ini lagi.'),
+                      : 'Belum ada transaksi yang punya batas limit. Atur dulu batasnya di menu Setup Limit Transaksi, lalu buka form ini lagi.'),
               textAlign: TextAlign.center,
               style: TextStyle(fontSize: 13, color: error != null ? const Color(0xffB42318) : Colors.grey.shade700),
             ),

@@ -16,14 +16,22 @@ String formatNominal(double v) => _rupiah.format(v.round());
 class _Baris {
   final String tcode;
   final String keterangan;
+
+  /// Batas dari Setup Limit Transaksi (berlaku untuk semua user).
+  final double batasMin;
+  final double batasMax;
   bool aktif;
   final TextEditingController min;
   final TextEditingController max;
   final TextEditingController pending;
   String? error;
 
-  _Baris(this.tcode, this.keterangan, UserLimitTransaksi? l)
-      : aktif = l != null,
+  _Baris(SetupLimitRow s, UserLimitTransaksi? l)
+      : tcode = s.tcode,
+        keterangan = s.keterangan,
+        batasMin = s.minNominal ?? 0,
+        batasMax = s.maxNominal ?? 0,
+        aktif = l != null,
         min = TextEditingController(text: l == null ? '' : formatNominal(l.minNominal)),
         max = TextEditingController(text: l == null ? '' : formatNominal(l.maxNominal)),
         pending = TextEditingController(text: l == null ? '' : formatNominal(l.limitNominal));
@@ -33,12 +41,17 @@ class _Baris {
     return digits.isEmpty ? null : double.parse(digits);
   }
 
-  /// Aturan: min >= 0, max >= min, min <= pending <= max. Kosong tidak sama dengan 0.
+  String get batasTeks => 'Batas Rp ${formatNominal(batasMin)} – Rp ${formatNominal(batasMax)}';
+
+  /// Aturan: batas setup <= min <= max <= batas setup, min <= pending <= max.
+  /// Kosong tidak sama dengan 0.
   String? validasi() {
     final mn = _angka(min), mx = _angka(max), pd = _angka(pending);
-    if (mn == null) return 'Isi minimal (boleh 0).';
+    if (mn == null) return 'Isi minimal.';
     if (mx == null) return 'Isi maksimal.';
     if (pd == null) return 'Isi pending.';
+    if (mn < batasMin) return 'Minimal tidak boleh di bawah batas setup (Rp ${formatNominal(batasMin)}).';
+    if (mx > batasMax) return 'Maksimal tidak boleh di atas batas setup (Rp ${formatNominal(batasMax)}).';
     if (mx < mn) return 'Maksimal tidak boleh di bawah minimal.';
     if (pd < mn) return 'Pending tidak boleh di bawah minimal.';
     if (pd > mx) return 'Pending tidak boleh di atas maksimal.';
@@ -84,7 +97,7 @@ class LimitTransaksiEditorState extends State<LimitTransaksiEditor> {
     super.initState();
     final byTcode = {for (final l in widget.current) l.tcode: l};
     _baris = [
-      for (final t in widget.aktif) _Baris(t.tcode, t.keterangan, byTcode[t.tcode]),
+      for (final t in widget.aktif) _Baris(t, byTcode[t.tcode]),
     ]..sort((a, b) => a.tcode.compareTo(b.tcode));
   }
 
@@ -129,7 +142,8 @@ class LimitTransaksiEditorState extends State<LimitTransaksiEditor> {
     setState(() {
       b.aktif = aktif;
       if (!b.aktif) b.error = null;
-      if (b.aktif && b.min.text.isEmpty) b.min.text = '0';
+      if (b.aktif && b.min.text.isEmpty) b.min.text = formatNominal(b.batasMin);
+      if (b.aktif && b.max.text.isEmpty) b.max.text = formatNominal(b.batasMax);
     });
     _kabari();
   }
@@ -144,7 +158,7 @@ class LimitTransaksiEditorState extends State<LimitTransaksiEditor> {
           color: const Color(0xffF4F7F5),
           padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 9),
           child: const Text(
-            'Centang minimal satu transaksi. Minimal boleh 0. Maksimal tidak boleh di bawah minimal. '
+            'Centang minimal satu transaksi. Minimal dan maksimal harus di dalam batas setup tiap transaksi. '
             'Pending harus di antara minimal dan maksimal.',
             style: TextStyle(fontSize: 12, color: _teksSekunder),
           ),
@@ -193,7 +207,7 @@ class LimitTransaksiEditorState extends State<LimitTransaksiEditor> {
                       style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: b.aktif ? const Color(0xFF0F172A) : _teksSekunder),
                     ),
                   ),
-                  if (!b.aktif) const Text('Tidak dipakai', style: TextStyle(fontSize: 12, color: _teksSekunder)),
+                  Text(b.aktif ? b.batasTeks : 'Tidak dipakai', style: const TextStyle(fontSize: 12, color: _teksSekunder)),
                 ],
               ),
             ),

@@ -4,10 +4,10 @@ import 'package:cms_core/repository/limit_transaksi_repository.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-SetupLimitRow _aktif(String t, String k) =>
-    SetupLimitRow(tcode: t, keterangan: k, jenisDebit: '6', noDebit: '', namaDebit: '', jenisKredit: '2', noKredit: '', namaKredit: '');
+SetupLimitRow _aktif(String t, String k, [double min = 0, double max = 10000000]) =>
+    SetupLimitRow(tcode: t, keterangan: k, minNominal: min, maxNominal: max);
 
-final _daftarAktif = [_aktif('6300', 'Transaksi Umum'), _aktif('1100', 'Tarik Tunai'), _aktif('4600', 'Setor Tunai')];
+final _daftarAktif = [_aktif('6300', 'Transaksi Umum'), _aktif('1100', 'Tarik Tunai', 10000, 100000), _aktif('4600', 'Setor Tunai')];
 
 void main() {
   Future<GlobalKey<LimitTransaksiEditorState>> pasang(
@@ -40,10 +40,11 @@ void main() {
     await tester.pump();
     expect(dipilih, 1);
 
-    // Minimal otomatis 0, maksimal & pending kosong.
+    // Minimal & maksimal otomatis = batas setup (0 – 10.000.000), pending kosong.
+    expect(find.text('Batas Rp 0 – Rp 10.000.000'), findsOneWidget);
     expect(key.currentState!.ambil(), isNull);
     await tester.pump();
-    expect(find.text('Isi maksimal.'), findsOneWidget);
+    expect(find.text('Isi pending.'), findsOneWidget);
     expect(adaError, isTrue);
 
     await isi(tester, 'Maksimal', '1000');
@@ -69,9 +70,9 @@ void main() {
     expect(hasil.first.limitNominal, 1500);
   });
 
-  testWidgets('hanya TCODE aktif, urut angka, nol valid, kosong boleh diambil', (tester) async {
+  testWidgets('hanya TCODE aktif, urut angka, limit lama terbaca, kosong boleh diambil', (tester) async {
     final key = await pasang(tester, const [
-      UserLimitTransaksi(tcode: '1100', keterangan: 'Tarik Tunai', minNominal: 0, maxNominal: 0, limitNominal: 0),
+      UserLimitTransaksi(tcode: '1100', keterangan: 'Tarik Tunai', minNominal: 10000, maxNominal: 100000, limitNominal: 10000),
       UserLimitTransaksi(tcode: '9999', keterangan: 'Lain', minNominal: 1, maxNominal: 3, limitNominal: 2),
     ]);
     // 9999 tidak aktif: tidak tampil. Urutan sesuai angka TCODE.
@@ -86,5 +87,29 @@ void main() {
     await tester.tap(find.text('Tarik Tunai'));
     await tester.pump();
     expect(key.currentState!.ambil(), isEmpty);
+  });
+
+  testWidgets('limit user harus di dalam batas setup', (tester) async {
+    final key = await pasang(tester, const []);
+    await tester.tap(find.text('Tarik Tunai'));
+    await tester.pump();
+    expect(find.text('Batas Rp 10.000 – Rp 100.000'), findsOneWidget);
+
+    await isi(tester, 'Minimal', '5000');
+    await isi(tester, 'Pending', '50000');
+    expect(key.currentState!.ambil(), isNull);
+    await tester.pump();
+    expect(find.text('Minimal tidak boleh di bawah batas setup (Rp 10.000).'), findsOneWidget);
+
+    await isi(tester, 'Minimal', '10000');
+    await isi(tester, 'Maksimal', '110000');
+    expect(find.text('Maksimal tidak boleh di atas batas setup (Rp 100.000).'), findsOneWidget);
+
+    await isi(tester, 'Maksimal', '100000');
+    final hasil = key.currentState!.ambil()!;
+    expect(hasil.single.tcode, '1100');
+    expect(hasil.single.minNominal, 10000);
+    expect(hasil.single.maxNominal, 100000);
+    expect(hasil.single.limitNominal, 50000);
   });
 }

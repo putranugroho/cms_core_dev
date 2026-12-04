@@ -1,53 +1,33 @@
 import 'package:cms_core/network/network.dart';
 import 'package:cms_core/repository/SetupRepository.dart';
 
-/// Satu baris Setup Limit Transaksi (tabel setup_limit_transaksi di middleware).
-/// TCODE yang punya baris = aktif.
+/// Satu TCODE di Setup Limit Transaksi. Daftar TCODE berasal dari Setup
+/// Transaksi Dashboard Core (status aktif). Batas minimal/maksimal berlaku
+/// untuk semua user; null berarti belum diatur.
 class SetupLimitRow {
   final String tcode;
   final String keterangan;
-  final String jenisDebit;
-  final String noDebit;
-  final String namaDebit;
-  final String jenisKredit;
-  final String noKredit;
-  final String namaKredit;
+  final double? minNominal;
+  final double? maxNominal;
 
-  const SetupLimitRow({
-    required this.tcode,
-    required this.keterangan,
-    required this.jenisDebit,
-    required this.noDebit,
-    required this.namaDebit,
-    required this.jenisKredit,
-    required this.noKredit,
-    required this.namaKredit,
-  });
+  const SetupLimitRow({required this.tcode, required this.keterangan, this.minNominal, this.maxNominal});
+
+  bool get diatur => minNominal != null && maxNominal != null;
 
   factory SetupLimitRow.fromJson(Map<String, dynamic> j) {
-    String s(String k) => (j[k] ?? '').toString();
+    double? angka(String k) {
+      final v = j[k];
+      if (v == null) return null;
+      return v is num ? v.toDouble() : double.tryParse(v.toString());
+    }
+
     return SetupLimitRow(
-      tcode: s('tcode'),
-      keterangan: s('keterangan'),
-      jenisDebit: s('jenis_debit'),
-      noDebit: s('no_debit'),
-      namaDebit: s('nama_debit'),
-      jenisKredit: s('jenis_kredit'),
-      noKredit: s('no_kredit'),
-      namaKredit: s('nama_kredit'),
+      tcode: (j['tcode'] ?? '').toString(),
+      keterangan: (j['keterangan'] ?? '').toString(),
+      minNominal: angka('min_nominal'),
+      maxNominal: angka('max_nominal'),
     );
   }
-
-  Map<String, dynamic> toJson() => {
-        'tcode': tcode,
-        'keterangan': keterangan,
-        'jenis_debit': jenisDebit,
-        'no_debit': noDebit,
-        'nama_debit': namaDebit,
-        'jenis_kredit': jenisKredit,
-        'no_kredit': noKredit,
-        'nama_kredit': namaKredit,
-      };
 }
 
 class LimitTransaksiRepository {
@@ -62,27 +42,30 @@ class LimitTransaksiRepository {
       ..sort((a, b) => a.tcode.compareTo(b.tcode));
   }
 
-  /// Daftar setup untuk menu Setup Limit Transaksi.
+  /// Semua TCODE aktif beserta batasnya, untuk menu Setup Limit Transaksi.
   static Future<List<SetupLimitRow>> list() async {
     final v = await Setuprepository.fetch(NetworkURL.setupLimitTransaksi('list'), {});
     if (!_sukses(v)) throw Exception(_pesan(v, 'Setup limit transaksi gagal dimuat.'));
     return _rows(v);
   }
 
-  /// TCODE aktif untuk popup limit di form user (hak kelola user cukup).
+  /// TCODE yang sudah punya batas, untuk langkah limit di form user (hak kelola user cukup).
   static Future<List<SetupLimitRow>> tcodeAktif() async {
     final v = await Setuprepository.fetch(NetworkURL.usersLimitTcode(), {});
     if (!_sukses(v)) throw Exception(_pesan(v, 'Daftar TCODE aktif gagal dimuat.'));
-    return _rows(v);
+    return _rows(v).where((r) => r.diatur).toList();
   }
 
-  static Future<void> save(SetupLimitRow row) async {
-    final v = await Setuprepository.fetch(NetworkURL.setupLimitTransaksi('save'), row.toJson());
-    if (!_sukses(v)) throw Exception(_pesan(v, 'Pengaturan gagal disimpan.'));
+  static Future<void> save({required String tcode, required double minNominal, required double maxNominal}) async {
+    final v = await Setuprepository.fetch(
+      NetworkURL.setupLimitTransaksi('save'),
+      {'tcode': tcode, 'min_nominal': minNominal, 'max_nominal': maxNominal},
+    );
+    if (!_sukses(v)) throw Exception(_pesan(v, 'Batas limit gagal disimpan.'));
   }
 
   static Future<void> delete(String tcode) async {
     final v = await Setuprepository.fetch(NetworkURL.setupLimitTransaksi('delete'), {'tcode': tcode});
-    if (!_sukses(v)) throw Exception(_pesan(v, 'Pengaturan gagal dihapus.'));
+    if (!_sukses(v)) throw Exception(_pesan(v, 'Batas limit gagal dihapus.'));
   }
 }
