@@ -10,34 +10,41 @@ SetupLimitRow _aktif(String t, String k) =>
 final _daftarAktif = [_aktif('6300', 'Transaksi Umum'), _aktif('1100', 'Tarik Tunai'), _aktif('4600', 'Setor Tunai')];
 
 void main() {
+  Future<GlobalKey<LimitTransaksiEditorState>> pasang(
+    WidgetTester tester,
+    List<UserLimitTransaksi> current, {
+    void Function(int, bool)? onChanged,
+  }) async {
+    final key = GlobalKey<LimitTransaksiEditorState>();
+    await tester.binding.setSurfaceSize(const Size(1200, 1600));
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(body: LimitTransaksiEditor(key: key, current: current, aktif: _daftarAktif, onChanged: onChanged)),
+    ));
+    return key;
+  }
+
   Future<void> isi(WidgetTester tester, String label, String nilai) async {
     await tester.enterText(find.widgetWithText(TextField, label), nilai);
     await tester.pump();
   }
 
-  testWidgets('validasi dan hasil Terapkan', (tester) async {
-    List<UserLimitTransaksi>? hasil;
-    await tester.binding.setSurfaceSize(const Size(1200, 1600));
-    await tester.pumpWidget(MaterialApp(
-      home: Builder(
-        builder: (context) => TextButton(
-          onPressed: () async => hasil = await showLimitTransaksiUserDialog(context, userid: 'KYUU', current: const [], aktif: _daftarAktif),
-          child: const Text('buka'),
-        ),
-      ),
-    ));
-    await tester.tap(find.text('buka'));
-    await tester.pumpAndSettle();
+  testWidgets('validasi dan hasil ambil()', (tester) async {
+    var dipilih = -1;
+    var adaError = false;
+    final key = await pasang(tester, const [], onChanged: (d, e) {
+      dipilih = d;
+      adaError = e;
+    });
 
-    expect(find.text('0 dari 3 transaksi dipilih'), findsOneWidget);
     await tester.tap(find.text('Setor Tunai'));
     await tester.pump();
-    expect(find.text('1 dari 3 transaksi dipilih'), findsOneWidget);
+    expect(dipilih, 1);
 
     // Minimal otomatis 0, maksimal & pending kosong.
-    await tester.tap(find.text('Terapkan'));
+    expect(key.currentState!.ambil(), isNull);
     await tester.pump();
     expect(find.text('Isi maksimal.'), findsOneWidget);
+    expect(adaError, isTrue);
 
     await isi(tester, 'Maksimal', '1000');
     await isi(tester, 'Pending', '2000');
@@ -51,47 +58,33 @@ void main() {
     expect(find.text('Pending tidak boleh di bawah minimal.'), findsOneWidget);
 
     await isi(tester, 'Pending', '1500');
-    expect(find.text('Perbaiki isian yang ditandai merah.'), findsNothing);
+    expect(adaError, isFalse);
 
-    await tester.tap(find.text('Terapkan'));
-    await tester.pumpAndSettle();
+    final hasil = key.currentState!.ambil();
     expect(hasil, isNotNull);
     expect(hasil!.length, 1);
-    expect(hasil!.first.tcode, '4600');
-    expect(hasil!.first.minNominal, 1500);
-    expect(hasil!.first.maxNominal, 5000);
-    expect(hasil!.first.limitNominal, 1500);
+    expect(hasil.first.tcode, '4600');
+    expect(hasil.first.minNominal, 1500);
+    expect(hasil.first.maxNominal, 5000);
+    expect(hasil.first.limitNominal, 1500);
   });
 
-  testWidgets('hanya TCODE aktif, urut angka, nol valid, batal null', (tester) async {
-    List<UserLimitTransaksi>? hasil = const [];
-    await tester.binding.setSurfaceSize(const Size(1200, 1600));
-    await tester.pumpWidget(MaterialApp(
-      home: Builder(
-        builder: (context) => TextButton(
-          onPressed: () async => hasil = await showLimitTransaksiUserDialog(context, userid: 'KYUU', current: const [
-            UserLimitTransaksi(tcode: '1100', keterangan: 'Tarik Tunai', minNominal: 0, maxNominal: 0, limitNominal: 0),
-            UserLimitTransaksi(tcode: '9999', keterangan: 'Lain', minNominal: 1, maxNominal: 3, limitNominal: 2),
-          ], aktif: _daftarAktif),
-          child: const Text('buka'),
-        ),
-      ),
-    ));
-    await tester.tap(find.text('buka'));
-    await tester.pumpAndSettle();
+  testWidgets('hanya TCODE aktif, urut angka, nol valid, kosong boleh diambil', (tester) async {
+    final key = await pasang(tester, const [
+      UserLimitTransaksi(tcode: '1100', keterangan: 'Tarik Tunai', minNominal: 0, maxNominal: 0, limitNominal: 0),
+      UserLimitTransaksi(tcode: '9999', keterangan: 'Lain', minNominal: 1, maxNominal: 3, limitNominal: 2),
+    ]);
     // 9999 tidak aktif: tidak tampil. Urutan sesuai angka TCODE.
-    expect(find.text('1 dari 3 transaksi dipilih'), findsOneWidget);
+    expect(key.currentState!.jumlahDipilih, 1);
+    expect(key.currentState!.jumlahTotal, 3);
     expect(find.text('9999'), findsNothing);
     expect(tester.getTopLeft(find.text('1100')).dy < tester.getTopLeft(find.text('4600')).dy, isTrue);
     expect(tester.getTopLeft(find.text('4600')).dy < tester.getTopLeft(find.text('6300')).dy, isTrue);
-    await tester.tap(find.text('Batal'));
-    await tester.pumpAndSettle();
-    expect(hasil, isNull);
+    expect(key.currentState!.ambil()!.map((e) => e.tcode), ['1100']);
 
-    await tester.tap(find.text('buka'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Terapkan'));
-    await tester.pumpAndSettle();
-    expect(hasil!.map((e) => e.tcode), ['1100']);
+    // Tanpa centang: daftar kosong (form user yang menolak).
+    await tester.tap(find.text('Tarik Tunai'));
+    await tester.pump();
+    expect(key.currentState!.ambil(), isEmpty);
   });
 }

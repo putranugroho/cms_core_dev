@@ -13,21 +13,6 @@ final _rupiah = NumberFormat.decimalPattern('id_ID');
 
 String formatNominal(double v) => _rupiah.format(v.round());
 
-/// Popup pengaturan limit transaksi per TCODE untuk satu user.
-/// Mengembalikan daftar limit baru saat "Terapkan", atau null saat batal.
-Future<List<UserLimitTransaksi>?> showLimitTransaksiUserDialog(
-  BuildContext context, {
-  required String userid,
-  required List<UserLimitTransaksi> current,
-  required List<SetupLimitRow> aktif,
-}) {
-  return showDialog<List<UserLimitTransaksi>>(
-    context: context,
-    barrierDismissible: false,
-    builder: (_) => _LimitTransaksiUserDialog(userid: userid, current: current, aktif: aktif),
-  );
-}
-
 class _Baris {
   final String tcode;
   final String keterangan;
@@ -75,18 +60,22 @@ class _Baris {
   }
 }
 
-class _LimitTransaksiUserDialog extends StatefulWidget {
-  final String userid;
+/// Daftar limit transaksi per TCODE untuk satu user: hanya TCODE aktif di
+/// Setup Limit Transaksi, urut angka. Dipakai sebagai langkah 2 form user.
+class LimitTransaksiEditor extends StatefulWidget {
   final List<UserLimitTransaksi> current;
   final List<SetupLimitRow> aktif;
 
-  const _LimitTransaksiUserDialog({required this.userid, required this.current, required this.aktif});
+  /// Dipanggil setiap pilihan atau status error berubah.
+  final void Function(int dipilih, bool adaError)? onChanged;
+
+  const LimitTransaksiEditor({super.key, required this.current, required this.aktif, this.onChanged});
 
   @override
-  State<_LimitTransaksiUserDialog> createState() => _LimitTransaksiUserDialogState();
+  State<LimitTransaksiEditor> createState() => LimitTransaksiEditorState();
 }
 
-class _LimitTransaksiUserDialogState extends State<_LimitTransaksiUserDialog> {
+class LimitTransaksiEditorState extends State<LimitTransaksiEditor> {
   late final List<_Baris> _baris;
   bool _sudahCoba = false;
 
@@ -94,7 +83,6 @@ class _LimitTransaksiUserDialogState extends State<_LimitTransaksiUserDialog> {
   void initState() {
     super.initState();
     final byTcode = {for (final l in widget.current) l.tcode: l};
-    // Hanya TCODE yang aktif di Setup Limit Transaksi.
     _baris = [
       for (final t in widget.aktif) _Baris(t.tcode, t.keterangan, byTcode[t.tcode]),
     ]..sort((a, b) => a.tcode.compareTo(b.tcode));
@@ -108,7 +96,9 @@ class _LimitTransaksiUserDialogState extends State<_LimitTransaksiUserDialog> {
     super.dispose();
   }
 
-  int get _jumlahAktif => _baris.where((b) => b.aktif).length;
+  int get jumlahDipilih => _baris.where((b) => b.aktif).length;
+  int get jumlahTotal => _baris.length;
+  bool get adaError => _baris.any((b) => b.error != null);
 
   void _validasiSemua() {
     for (final b in _baris) {
@@ -116,98 +106,59 @@ class _LimitTransaksiUserDialogState extends State<_LimitTransaksiUserDialog> {
     }
   }
 
-  void _terapkan() {
+  void _kabari() => widget.onChanged?.call(jumlahDipilih, adaError);
+
+  /// Validasi semua baris yang dicentang. Null bila ada isian salah
+  /// (baris yang salah ditandai merah).
+  List<UserLimitTransaksi>? ambil() {
     setState(() {
       _sudahCoba = true;
       _validasiSemua();
     });
-    if (_baris.any((b) => b.error != null)) return;
-    Navigator.pop(context, _baris.where((b) => b.aktif).map((b) => b.toLimit()).toList());
+    _kabari();
+    if (adaError) return null;
+    return _baris.where((b) => b.aktif).map((b) => b.toLimit()).toList();
   }
 
   void _ubah() {
     if (_sudahCoba) setState(_validasiSemua);
+    _kabari();
+  }
+
+  void _toggle(_Baris b, bool aktif) {
+    setState(() {
+      b.aktif = aktif;
+      if (!b.aktif) b.error = null;
+      if (b.aktif && b.min.text.isEmpty) b.min.text = '0';
+    });
+    _kabari();
   }
 
   @override
   Widget build(BuildContext context) {
-    final size = MediaQuery.of(context).size;
-    final adaError = _baris.any((b) => b.error != null);
-    return Dialog(
-      insetPadding: const EdgeInsets.all(24),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-      child: ConstrainedBox(
-        constraints: BoxConstraints(maxWidth: 820, maxHeight: size.height * 0.86),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(24, 18, 12, 14),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Text('Limit transaksi', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: Color(0xFF0F172A))),
-                        const SizedBox(height: 3),
-                        Text(
-                          '${widget.userid.isEmpty ? 'User baru' : widget.userid} · Centang transaksi yang boleh dipakai, lalu isi nominalnya.',
-                          style: const TextStyle(fontSize: 12.5, color: _teksSekunder),
-                        ),
-                      ],
-                    ),
-                  ),
-                  IconButton(tooltip: 'Tutup', onPressed: () => Navigator.pop(context), icon: const Icon(Icons.close)),
-                ],
-              ),
-            ),
-            Container(
-              color: const Color(0xffF4F7F5),
-              padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 9),
-              child: const Text(
-                'Minimal boleh 0. Maksimal tidak boleh di bawah minimal. Pending harus di antara minimal dan maksimal.',
-                style: TextStyle(fontSize: 12, color: _teksSekunder),
-              ),
-            ),
-            const Divider(height: 1),
-            Flexible(
-              child: ListView.separated(
-                shrinkWrap: true,
-                padding: const EdgeInsets.fromLTRB(24, 12, 24, 12),
-                itemCount: _baris.length,
-                separatorBuilder: (_, __) => const SizedBox(height: 8),
-                itemBuilder: (_, i) => _kartu(_baris[i]),
-              ),
-            ),
-            const Divider(height: 1),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(24, 12, 24, 14),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      adaError ? 'Perbaiki isian yang ditandai merah.' : '$_jumlahAktif dari ${_baris.length} transaksi dipilih',
-                      style: TextStyle(fontSize: 12.5, color: adaError ? _merah : _teksSekunder),
-                    ),
-                  ),
-                  TextButton(onPressed: () => Navigator.pop(context), child: const Text('Batal')),
-                  const SizedBox(width: 8),
-                  SizedBox(
-                    height: 40,
-                    child: ElevatedButton(
-                      onPressed: _terapkan,
-                      style: ElevatedButton.styleFrom(backgroundColor: colorPrimary, foregroundColor: Colors.white),
-                      child: const Text('Terapkan'),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Container(
+          color: const Color(0xffF4F7F5),
+          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 9),
+          child: const Text(
+            'Centang minimal satu transaksi. Minimal boleh 0. Maksimal tidak boleh di bawah minimal. '
+            'Pending harus di antara minimal dan maksimal.',
+            style: TextStyle(fontSize: 12, color: _teksSekunder),
+          ),
         ),
-      ),
+        Flexible(
+          child: ListView.separated(
+            shrinkWrap: true,
+            padding: const EdgeInsets.fromLTRB(24, 12, 24, 16),
+            itemCount: _baris.length,
+            separatorBuilder: (_, __) => const SizedBox(height: 8),
+            itemBuilder: (_, i) => _kartu(_baris[i]),
+          ),
+        ),
+      ],
     );
   }
 
@@ -224,24 +175,12 @@ class _LimitTransaksiUserDialogState extends State<_LimitTransaksiUserDialog> {
         children: [
           InkWell(
             borderRadius: BorderRadius.circular(8),
-            onTap: () => setState(() {
-              b.aktif = !b.aktif;
-              if (!b.aktif) b.error = null;
-              if (b.aktif && b.min.text.isEmpty) b.min.text = '0';
-            }),
+            onTap: () => _toggle(b, !b.aktif),
             child: Padding(
               padding: const EdgeInsets.fromLTRB(6, 4, 12, 4),
               child: Row(
                 children: [
-                  Checkbox(
-                    value: b.aktif,
-                    activeColor: colorPrimary,
-                    onChanged: (v) => setState(() {
-                      b.aktif = v ?? false;
-                      if (!b.aktif) b.error = null;
-                      if (b.aktif && b.min.text.isEmpty) b.min.text = '0';
-                    }),
-                  ),
+                  Checkbox(value: b.aktif, activeColor: colorPrimary, onChanged: (v) => _toggle(b, v ?? false)),
                   Container(
                     padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
                     decoration: BoxDecoration(color: const Color(0xffEEF2F0), borderRadius: BorderRadius.circular(4)),

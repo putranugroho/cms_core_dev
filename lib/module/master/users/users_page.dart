@@ -437,10 +437,14 @@ class _UserFormDialogState extends State<_UserFormDialog> {
   String _namaAo = '';
   bool _aksesBedaKantor = false;
   bool _hakOtorisasi = false;
-  // Limit per TCODE, diatur lewat popup. Wajib untuk modul BO/Teller.
+  // Limit per TCODE, diisi di langkah 2. Wajib untuk modul BO/Teller.
   List<UserLimitTransaksi> _limitTransaksi = [];
   List<SetupLimitRow>? _tcodeAktif;
   String? _tcodeAktifError;
+  int _step = 0;
+  final _limitEditor = GlobalKey<LimitTransaksiEditorState>();
+  int _limitDipilih = 0;
+  bool _limitAdaError = false;
 
   List<KantorModel> _kantorOptions = [];
   List<HrisEmployeeModel> _employeeResults = [];
@@ -678,33 +682,58 @@ class _UserFormDialogState extends State<_UserFormDialog> {
     }
   }
 
-  Future<void> _save() async {
+  /// Validasi langkah 1 (akun & akses).
+  Future<bool> _validasiAkun() async {
     if (!widget.isEdit && _selectedEmployee == null) {
       informationDialog(context, 'Warning', 'Cari dan pilih employee HRIS terlebih dahulu sebelum membuat user login.');
-      return;
+      return false;
     }
     if (!widget.isEdit && (_hrisEmployeeId.text.trim().isEmpty || _nama.text.trim().isEmpty)) {
       informationDialog(context, 'Warning', 'Employee ID dan Nama User wajib terisi dari hasil inquiry HRIS.');
-      return;
+      return false;
     }
     if (!widget.isEdit && _selectedEmployee != null) {
       final usedBy = await _findUserUsingEmployee(_selectedEmployee!);
+      if (!mounted) return false;
       if (usedBy != null) {
-        informationDialog(context, 'Warning', 'Employee ini sudah digunakan oleh user ${usedBy.userid}. Tidak boleh membuat login user ganda untuk employee yang sama.');
-        return;
+        informationDialog(
+            context, 'Warning', 'Employee ini sudah digunakan oleh user ${usedBy.userid}. Tidak boleh membuat login user ganda untuk employee yang sama.');
+        return false;
       }
     }
-    if (!(_form.currentState?.validate() ?? false)) return;
+    if (!(_form.currentState?.validate() ?? false)) return false;
     if (!_isSuperAdmin && _moduls.isEmpty) {
       informationDialog(context, 'Warning', 'Pilih minimal satu modul yang bisa diakses.');
-      return;
+      return false;
     }
     if (_moduls.contains('TELLER') && _sbbKasTellerKode.trim().isEmpty) {
       informationDialog(context, 'Warning', 'No SBB kas teller wajib diisi untuk modul Teller.');
-      return;
+      return false;
     }
-    if (_limitWajib && _limitTransaksi.isEmpty) {
-      informationDialog(context, 'Warning', 'Limit transaksi wajib diatur untuk modul Back Office/Teller. Klik "Atur limit".');
+    return true;
+  }
+
+  /// Langkah 1 -> langkah 2 (limit) untuk BO/Teller.
+  Future<void> _lanjut() async {
+    if (await _validasiAkun() && mounted) setState(() => _step = 1);
+  }
+
+  Future<void> _save() async {
+    if (_limitWajib && _step == 0) return _lanjut();
+    if (_limitWajib) {
+      final editor = _limitEditor.currentState;
+      if (editor == null) return;
+      final limits = editor.ambil();
+      if (limits == null) return;
+      if (limits.isEmpty) {
+        informationDialog(context, 'Warning', 'Centang minimal satu transaksi untuk user Back Office/Teller.');
+        return;
+      }
+      _limitTransaksi = limits;
+    }
+    // Isian langkah 1 tetap dicek ulang sebelum simpan.
+    if (!await _validasiAkun()) {
+      if (mounted) setState(() => _step = 0);
       return;
     }
     final employeeNameForSave = _nama.text.trim();
@@ -1026,11 +1055,27 @@ class _UserFormDialogState extends State<_UserFormDialog> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(widget.isEdit ? 'Ubah Login User' : 'Tambah Login User',
-                            style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+                        Row(
+                          children: [
+                            Text(widget.isEdit ? 'Ubah Login User' : 'Tambah Login User', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+                            if (_limitWajib) ...[
+                              const SizedBox(width: 10),
+                              Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                                decoration: BoxDecoration(color: const Color(0xffEEF2F0), borderRadius: BorderRadius.circular(10)),
+                                child: Text('Langkah ${_step + 1} dari 2',
+                                    style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: Color(0xff5F6B66))),
+                              ),
+                            ],
+                          ],
+                        ),
                         const SizedBox(height: 2),
                         Text(
-                          widget.isEdit ? '${widget.user.userid} - ${widget.user.namauser}' : 'Pilih karyawan HRIS, lalu isi akun dan aksesnya.',
+                          _step == 1
+                              ? 'Limit transaksi ${_userid.text.trim().toUpperCase()} · centang transaksi yang boleh dipakai, lalu isi nominalnya.'
+                              : widget.isEdit
+                                  ? '${widget.user.userid} - ${widget.user.namauser}'
+                                  : 'Pilih karyawan HRIS, lalu isi akun dan aksesnya.',
                           style: TextStyle(fontSize: 12.5, color: Colors.grey.shade600),
                         ),
                       ],
@@ -1045,24 +1090,32 @@ class _UserFormDialogState extends State<_UserFormDialog> {
               ),
             ),
             const Divider(height: 1),
+            // Kedua langkah tetap hidup (Offstage) supaya isian tidak hilang saat bolak-balik.
             Flexible(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.fromLTRB(24, 0, 24, 20),
-                child: Form(
-                  key: _form,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      if (!widget.isEdit) ...[
-                        _sectionTitle('Karyawan', 'User baru harus terdaftar di HRIS.'),
-                        _employeeSection(),
-                      ],
-                      _lockable(_accountSection()),
-                      _lockable(_accessSection()),
-                      if (_limitWajib) _lockable(_limitSection()),
-                    ],
+              child: Stack(
+                children: [
+                  Offstage(
+                    offstage: _step != 0,
+                    child: SingleChildScrollView(
+                      padding: const EdgeInsets.fromLTRB(24, 0, 24, 20),
+                      child: Form(
+                        key: _form,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            if (!widget.isEdit) ...[
+                              _sectionTitle('Karyawan', 'User baru harus terdaftar di HRIS.'),
+                              _employeeSection(),
+                            ],
+                            _lockable(_accountSection()),
+                            _lockable(_accessSection()),
+                          ],
+                        ),
+                      ),
+                    ),
                   ),
-                ),
+                  Offstage(offstage: _step != 1, child: _limitStep()),
+                ],
               ),
             ),
             const Divider(height: 1),
@@ -1070,23 +1123,31 @@ class _UserFormDialogState extends State<_UserFormDialog> {
               padding: const EdgeInsets.fromLTRB(24, 12, 24, 14),
               child: Row(
                 children: [
-                  Expanded(
-                    child: Text(
-                      !_formUnlocked ? 'Pilih karyawan dulu untuk mengisi form.' : '',
-                      style: TextStyle(fontSize: 12, color: Colors.grey.shade600),
-                    ),
-                  ),
-                  TextButton(onPressed: _saving ? null : () => Navigator.pop(context, false), child: const Text('Batal')),
+                  Expanded(child: _footerInfo()),
+                  if (_step == 1)
+                    TextButton.icon(
+                      onPressed: _saving ? null : () => setState(() => _step = 0),
+                      icon: const Icon(Icons.arrow_back, size: 18),
+                      label: const Text('Kembali'),
+                    )
+                  else
+                    TextButton(onPressed: _saving ? null : () => Navigator.pop(context, false), child: const Text('Batal')),
                   const SizedBox(width: 8),
                   SizedBox(
                     width: 130,
                     height: 40,
                     child: ElevatedButton(
-                      onPressed: _saving || !_formUnlocked ? null : _save,
+                      onPressed: _saving || !_formUnlocked || (_step == 1 && !_limitSiap) ? null : _save,
                       style: ElevatedButton.styleFrom(backgroundColor: colorPrimary, foregroundColor: Colors.white),
                       child: _saving
                           ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
-                          : const Text('Simpan'),
+                          : _limitWajib && _step == 0
+                              ? const Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                                  Text('Lanjut'),
+                                  SizedBox(width: 6),
+                                  Icon(Icons.arrow_forward, size: 18),
+                                ])
+                              : const Text('Simpan'),
                     ),
                   ),
                 ],
@@ -1345,84 +1406,65 @@ class _UserFormDialogState extends State<_UserFormDialog> {
       setState(() {
         _tcodeAktif = rows;
         _limitTransaksi = _limitTransaksi.where((l) => aktif.contains(l.tcode)).toList();
+        _limitDipilih = _limitTransaksi.length;
       });
     } catch (e) {
       if (mounted) setState(() => _tcodeAktifError = e.toString().replaceFirst('Exception: ', ''));
     }
   }
 
-  Future<void> _aturLimit() async {
+  /// Langkah 2 bisa disimpan bila daftar TCODE aktif sudah dimuat dan tidak kosong.
+  bool get _limitSiap => _tcodeAktif != null && _tcodeAktif!.isNotEmpty;
+
+  Widget _limitStep() {
     final aktif = _tcodeAktif;
-    if (aktif == null) return;
-    final hasil = await showLimitTransaksiUserDialog(context, userid: _userid.text.trim().toUpperCase(), current: _limitTransaksi, aktif: aktif);
-    if (hasil != null && mounted) setState(() => _limitTransaksi = hasil..sort((a, b) => a.tcode.compareTo(b.tcode)));
+    if (aktif == null || aktif.isEmpty) {
+      final error = _tcodeAktifError;
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(24, 40, 24, 40),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (error == null && aktif == null) ...[
+              const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2)),
+              const SizedBox(height: 12),
+            ],
+            Text(
+              error ??
+                  (aktif == null
+                      ? 'Memuat transaksi aktif...'
+                      : 'Belum ada transaksi aktif. Aktifkan dulu di menu Setup Limit Transaksi, lalu buka form ini lagi.'),
+              textAlign: TextAlign.center,
+              style: TextStyle(fontSize: 13, color: error != null ? const Color(0xffB42318) : Colors.grey.shade700),
+            ),
+            if (error != null) TextButton(onPressed: _loadTcodeAktif, child: const Text('Coba lagi')),
+          ],
+        ),
+      );
+    }
+    return LimitTransaksiEditor(
+      key: _limitEditor,
+      current: _limitTransaksi,
+      aktif: aktif,
+      onChanged: (dipilih, adaError) => setState(() {
+        _limitDipilih = dipilih;
+        _limitAdaError = adaError;
+      }),
+    );
   }
 
-  Widget _limitSection() {
-    final kosong = _limitTransaksi.isEmpty;
-    final kurang = _limitWajib && kosong;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        _sectionTitle('Limit transaksi', 'Wajib minimal satu transaksi untuk Back Office/Teller.'),
-        Container(
-          padding: const EdgeInsets.fromLTRB(14, 12, 12, 12),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(8),
-            border: Border.all(color: kurang ? const Color(0xffB42318) : const Color(0xffDCE3DF)),
-          ),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(
-                child: kosong
-                    ? Padding(
-                        padding: const EdgeInsets.only(top: 9),
-                        child: _tcodeAktifError != null
-                            ? Row(children: [
-                                Flexible(child: Text(_tcodeAktifError!, style: const TextStyle(fontSize: 12.5, color: Color(0xffB42318)))),
-                                TextButton(onPressed: _loadTcodeAktif, child: const Text('Coba lagi')),
-                              ])
-                            : Text(
-                                _tcodeAktif == null
-                                    ? 'Memuat transaksi aktif...'
-                                    : _tcodeAktif!.isEmpty
-                                        ? 'Belum ada transaksi aktif. Aktifkan dulu di menu Setup Limit Transaksi.'
-                                        : 'Belum ada limit. User Back Office/Teller tidak bisa disimpan tanpa limit.',
-                                style: TextStyle(fontSize: 12.5, color: kurang && _tcodeAktif != null ? const Color(0xffB42318) : Colors.grey.shade600),
-                              ),
-                      )
-                    : Wrap(
-                        spacing: 8,
-                        runSpacing: 8,
-                        children: [
-                          for (final l in _limitTransaksi)
-                            Tooltip(
-                              message: 'Minimal Rp ${formatNominal(l.minNominal)} · Pending Rp ${formatNominal(l.limitNominal)} · Maksimal Rp ${formatNominal(l.maxNominal)}',
-                              child: Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                                decoration: BoxDecoration(color: const Color(0xffF4F7F5), borderRadius: BorderRadius.circular(6)),
-                                child: Text(
-                                  '${l.tcode} ${l.keterangan} · maks Rp ${formatNominal(l.maxNominal)}',
-                                  style: const TextStyle(fontSize: 12.5, color: Color(0xFF0F172A)),
-                                ),
-                              ),
-                            ),
-                        ],
-                      ),
-              ),
-              const SizedBox(width: 12),
-              OutlinedButton.icon(
-                onPressed: _tcodeAktif == null || _tcodeAktif!.isEmpty ? null : _aturLimit,
-                icon: const Icon(Icons.tune, size: 18),
-                label: Text(kosong ? 'Atur limit' : 'Ubah limit (${_limitTransaksi.length})'),
-                style: OutlinedButton.styleFrom(foregroundColor: colorPrimary, side: BorderSide(color: colorPrimary.withValues(alpha: 0.6))),
-              ),
-            ],
-          ),
-        ),
-      ],
-    );
+  Widget _footerInfo() {
+    String teks = '';
+    var merah = false;
+    if (!_formUnlocked) {
+      teks = 'Pilih karyawan dulu untuk mengisi form.';
+    } else if (_step == 0 && _limitWajib) {
+      teks = 'Berikutnya: limit transaksi Back Office/Teller.';
+    } else if (_step == 1 && _limitSiap) {
+      merah = _limitAdaError;
+      teks = _limitAdaError ? 'Perbaiki isian yang ditandai merah.' : '$_limitDipilih dari ${_tcodeAktif!.length} transaksi dipilih';
+    }
+    return Text(teks, style: TextStyle(fontSize: 12.5, color: merah ? const Color(0xffB42318) : Colors.grey.shade600));
   }
 
   String _dateOnly(String raw) {
