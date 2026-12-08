@@ -717,8 +717,9 @@ class _ProductDepositoPageState extends State<ProductDepositoPage> {
             _coa('SBB Titipan Pajak', 'sbb_titipan_pajak'),
             _coa('SBB Materai', 'sbb_materai'),
             _coa('SBB Titipan Akrual Bunga', 'sbb_titipan_acrual_bunga'),
-            _coa('SBB Titipan Pencairan Pokok', 'sbb_titipan_pencairan_pokok'),
-            _coa('SBB Titipan Pencairan Bunga', 'sbb_titipan_pencairan_bunga'),
+            // SBB Titipan Pencairan Pokok/Bunga disembunyikan: CSO memakai
+            // SBB Titipan Deposito Cair dan Bunga Deposito dari Setup BO
+            // (Setor/Bayar via Bank). Nilai lama tetap ikut tersimpan.
             _coa('SBB Penalti', 'sbb_penalti'),
             _coa('SBB Titipan Bunga Jatuh Tempo', 'sbb_titipan_bunga_jatuh_tempo'),
             _coa('SBB Subsidi Tax', 'sbb_subsidi_tax'),
