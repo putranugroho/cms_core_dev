@@ -1,6 +1,7 @@
 import 'package:cms_core/models/index.dart';
 import 'package:cms_core/module/menu/menu_notifier.dart';
 import 'package:cms_core/pref/pref.dart';
+import 'package:cms_core/repository/print_setup_repository.dart';
 import 'package:cms_core/repository/saving_product_repository.dart';
 import 'package:cms_core/utils/colors.dart';
 import 'package:cms_core/utils/currency_formatted.dart';
@@ -80,6 +81,9 @@ class ProductTabunganNotifier extends ChangeNotifier {
   final List<_ProgressiveRateRow> progressiveRates = List.generate(5, (_) => _ProgressiveRateRow());
 
   List<SavingProductModel> list = [];
+  // Master format cover buku (Setup > Format Cover Buku). kode_format_cover
+  // wajib di setup-service, jadi form harus mengirimnya.
+  List<FormatCoverModel> formatCovers = [];
   SavingProductModel? selected;
   bool isLoading = true;
   bool dialog = false;
@@ -194,6 +198,7 @@ class ProductTabunganNotifier extends ChangeNotifier {
     'sbb_penampungan',
     'nomor_sbb_jatuh_tempo',
     'sbb_pendapatan_layanan_digital',
+    'kode_format_cover',
   };
 
   static const uiOnlyKeys = <String>{};
@@ -213,7 +218,21 @@ class ProductTabunganNotifier extends ChangeNotifier {
     canUpdate = isSuperAdmin || (current?.canUpdate ?? false);
     canDelete = isSuperAdmin || (current?.canDelete ?? false);
     _initControllers();
-    await getProducts();
+    await Future.wait([getProducts(), _loadFormatCovers()]);
+  }
+
+  Future<void> _loadFormatCovers() async {
+    try {
+      formatCovers = await PrintSetupRepository.listFormatCover();
+    } catch (_) {
+      formatCovers = [];
+    }
+    notifyListeners();
+  }
+
+  void pilihFormatCover(String? kode) {
+    c('kode_format_cover').text = kode ?? '';
+    notifyListeners();
   }
 
   void _initControllers() {
@@ -1011,6 +1030,7 @@ class _ProductForm extends StatelessWidget {
             _number('Minimal Setoran Berikutnya', 'min_setoran_berikutnya'),
             _number('Saldo Minimum Rekening', 'saldo_minimum'),
             _number('Kelipatan Setoran', 'kelipatan_setoran'),
+            _formatCoverDropdown(),
             _FullWidth(child: _saldoTutupRadio()),
           ],
         );
@@ -1134,6 +1154,26 @@ class _ProductForm extends StatelessWidget {
       decoration: _decoration(label),
       items: items.map((e) => DropdownMenuItem(value: e, child: Text(e.isEmpty ? '-' : e))).toList(),
       onChanged: enabled ? onChanged : null,
+    );
+  }
+
+  Widget _formatCoverDropdown() {
+    final current = value.c('kode_format_cover').text.trim();
+    final items = <DropdownMenuItem<String>>[
+      for (final f in value.formatCovers)
+        DropdownMenuItem(value: f.kodeFormatCover, child: Text('${f.kodeFormatCover} - ${f.namaFormatCover}', overflow: TextOverflow.ellipsis)),
+    ];
+    // Nilai tersimpan tetap tampil walau tidak ada di daftar aktif.
+    if (current.isNotEmpty && !value.formatCovers.any((f) => f.kodeFormatCover == current)) {
+      items.insert(0, DropdownMenuItem(value: current, child: Text(current)));
+    }
+    return DropdownButtonFormField<String>(
+      value: current.isEmpty ? null : current,
+      isExpanded: true,
+      decoration: _decoration('Format Cover Buku'),
+      items: items,
+      validator: (v) => (v == null || v.trim().isEmpty) ? 'Wajib dipilih' : null,
+      onChanged: value.pilihFormatCover,
     );
   }
 
